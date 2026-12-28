@@ -1,5 +1,12 @@
 # `DV8` - Data Validation for Golang
 
+[![License Apache 2](https://img.shields.io/badge/License-Apache2-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
+[![Go](https://img.shields.io/badge/Go-1.27.3+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Reference](https://pkg.go.dev/badge/github.com/microbus-io/dv8)](https://pkg.go.dev/github.com/microbus-io/dv8)
+[![Test](https://github.com/microbus-io/dv8/actions/workflows/test.yaml/badge.svg?branch=main&event=push)](https://github.com/microbus-io/dv8/actions/workflows/test.yaml)
+[![Vulnerabilities](https://github.com/microbus-io/dv8/actions/workflows/vulncheck.yaml/badge.svg?branch=main&event=push)](https://github.com/microbus-io/dv8/actions/workflows/vulncheck.yaml)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/FAJHnGkNqJ)
+
 ## Overview
 
 `DV8` uses Golang's struct tags to validate data of struct fields.
