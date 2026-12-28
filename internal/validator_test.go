@@ -20,7 +20,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 var ctxValueKey = struct{}{}
@@ -62,14 +62,16 @@ type Animal struct {
 }
 
 func Test_Directory(t *testing.T) {
+	assert := testarossa.For(t)
+
 	d := Directory{}
 
 	err := Validate(nil, &d)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 
 	d.Persons = []*Person{}
 	err = Validate(nil, &d)
-	assert.ErrorContains(t, err, "length")
+	assert.Contains(err, "length")
 
 	// All good
 	d.Persons = append(d.Persons, &Person{
@@ -79,7 +81,7 @@ func Test_Directory(t *testing.T) {
 	})
 
 	err = Validate(nil, &d)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	// Name required
 	d.Persons = append(d.Persons, &Person{
@@ -89,12 +91,12 @@ func Test_Directory(t *testing.T) {
 	})
 
 	err = Validate(nil, &d)
-	assert.ErrorContains(t, err, "required")
-	assert.ErrorContains(t, err, "Name: ")
+	assert.Contains(err, "required")
+	assert.Contains(err, "Name: ")
 
 	d.Persons[len(d.Persons)-1].Name = "John"
 	err = Validate(nil, &d)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	// Bad zip code pattern
 	d.Persons = append(d.Persons, &Person{
@@ -104,12 +106,12 @@ func Test_Directory(t *testing.T) {
 	})
 
 	err = Validate(nil, &d)
-	assert.ErrorContains(t, err, "pattern")
-	assert.ErrorContains(t, err, "Zip: ")
+	assert.Contains(err, "pattern")
+	assert.Contains(err, "Zip: ")
 
 	d.Persons[len(d.Persons)-1].Zip = "12345"
 	err = Validate(nil, &d)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	// Too young
 	d.Persons = append(d.Persons, &Person{
@@ -119,15 +121,17 @@ func Test_Directory(t *testing.T) {
 	})
 
 	err = Validate(nil, &d)
-	assert.ErrorContains(t, err, "greater")
-	assert.ErrorContains(t, err, "Age: ")
+	assert.Contains(err, "greater")
+	assert.Contains(err, "Age: ")
 
 	d.Persons[len(d.Persons)-1].Age = 21
 	err = Validate(nil, &d)
-	assert.NoError(t, err)
+	assert.NoError(err)
 }
 
 func Test_ValidatorInterface(t *testing.T) {
+	assert := testarossa.For(t)
+
 	// OK case
 	p := Person{
 		Name: "Saul Goodman",
@@ -135,23 +139,23 @@ func Test_ValidatorInterface(t *testing.T) {
 		Age:  18,
 	}
 	err := Validate(nil, p)
-	assert.NoError(t, err)
+	assert.NoError(err)
 	err = Validate(context.Background(), p)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	// Fail Validate, via the pointer-receiver parameterless variant
 	r := &Robot{
 		Name: "Fail Validate",
 	}
 	err = Validate(nil, r)
-	assert.Error(t, err)
+	assert.Error(err)
 	err = Validate(context.Background(), r)
-	assert.Error(t, err)
+	assert.Error(err)
 
 	// Pointer-receiver Validate on an addressable element, without a pointer at the top level
 	rr := []Robot{{Name: "Fail Validate"}}
 	err = Validate(nil, &rr)
-	assert.Error(t, err)
+	assert.Error(err)
 
 	// Fail the context-taking Validate by name
 	p = Person{
@@ -160,9 +164,9 @@ func Test_ValidatorInterface(t *testing.T) {
 		Age:  18,
 	}
 	err = Validate(nil, p)
-	assert.Error(t, err)
+	assert.Error(err)
 	err = Validate(context.Background(), p)
-	assert.Error(t, err)
+	assert.Error(err)
 
 	// Custom context
 	p = Person{
@@ -172,48 +176,50 @@ func Test_ValidatorInterface(t *testing.T) {
 	}
 	failCtx := context.WithValue(context.Background(), ctxValueKey, "fail")
 	err = Validate(nil, p)
-	assert.NoError(t, err) // Doesn't fail because using context.Background
+	assert.NoError(err) // Doesn't fail because using context.Background
 	err = Validate(failCtx, p)
-	assert.Error(t, err) // Fails with failCtx
+	assert.Error(err) // Fails with failCtx
 }
 
 func Test_ReferenceTypes(t *testing.T) {
+	assert := testarossa.For(t)
+
 	p := Animal{
 		Name: "Zebra",
 	}
 	err := Validate(nil, p)
-	assert.ErrorContains(t, err, "reference")
+	assert.Contains(err, "reference")
 
 	p = Animal{
 		Name: "Zebra",
 	}
 	err = Validate(nil, &p)
-	assert.NoError(t, err)
-	assert.Equal(t, "Mammal", p.Kind)
+	assert.NoError(err)
+	assert.Equal("Mammal", p.Kind)
 
 	p = Animal{
 		Name: "Zebra",
 	}
 	err = Validate(nil, map[int]Animal{1: p})
-	assert.ErrorContains(t, err, "reference")
+	assert.Contains(err, "reference")
 
 	p = Animal{
 		Name: "Zebra",
 	}
 	err = Validate(nil, map[int]*Animal{1: &p})
-	assert.NoError(t, err)
-	assert.Equal(t, "Mammal", p.Kind)
+	assert.NoError(err)
+	assert.Equal("Mammal", p.Kind)
 
 	p = Animal{
 		Name: "Zebra",
 	}
 	err = Validate(nil, []Animal{p})
-	assert.NoError(t, err, "reference")
+	assert.NoError(err, "reference")
 
 	p = Animal{
 		Name: "Zebra",
 	}
 	err = Validate(nil, []*Animal{&p})
-	assert.NoError(t, err)
-	assert.Equal(t, "Mammal", p.Kind)
+	assert.NoError(err)
+	assert.Equal("Mammal", p.Kind)
 }

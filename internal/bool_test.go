@@ -18,65 +18,73 @@ package internal
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 func TestBool_Required(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		B bool `dv8:"notzero"`
 	}{
 		B: true,
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.B = false
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestBool_Pointer(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		B *bool `dv8:"notzero"`
 	}{}
 	flag := true
 	x.B = &flag
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, true, *x.B)
+	assert.NoError(err)
+	assert.Equal(true, *x.B)
 
 	x.B = nil
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestBool_Default(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		B bool `dv8:"notzero,default=true"`
 	}{
 		B: false,
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, true, x.B)
+	assert.NoError(err)
+	assert.Equal(true, x.B)
 
 	x.B = true
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, true, x.B)
+	assert.NoError(err)
+	assert.Equal(true, x.B)
 }
 
 func TestBool_Val(t *testing.T) {
+	assert := testarossa.For(t)
+
 	eq := struct {
 		B bool `dv8:"val==true"`
 	}{
 		B: false,
 	}
 	err := Validate(nil, &eq)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	eq.B = true
 	err = Validate(nil, &eq)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	ne := struct {
 		B bool `dv8:"val!=true"`
@@ -84,10 +92,10 @@ func TestBool_Val(t *testing.T) {
 		B: true,
 	}
 	err = Validate(nil, &ne)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	ne.B = false
 	err = Validate(nil, &ne)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	bad := struct {
 		B bool `dv8:"val*=true"`
@@ -95,5 +103,5 @@ func TestBool_Val(t *testing.T) {
 		B: true,
 	}
 	err = Validate(nil, &bad)
-	assert.ErrorContains(t, err, "operator")
+	assert.Contains(err, "operator")
 }

@@ -16,12 +16,13 @@ limitations under the License.
 package dv8_test
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/microbus-io/dv8"
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 type goodIn struct {
@@ -34,22 +35,24 @@ type badIn struct {
 }
 
 func TestCompile(t *testing.T) {
+	assert := testarossa.For(t)
+
 	// Specimen values and reflect.Type arguments are both accepted
 	err := dv8.Compile(goodIn{})
-	assert.NoError(t, err)
+	assert.NoError(err)
 	err = dv8.Compile(reflect.TypeOf(goodIn{}), &goodIn{})
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	err = dv8.Compile(badIn{})
-	assert.True(t, errors.Is(err, dv8.ErrDirective))
-	assert.ErrorContains(t, err, "requird")
+	assert.True(errors.Is(err, dv8.ErrDirective))
+	assert.Contains(err, "requird")
 
 	// Validate reports the same directive error on first use
-	err = dv8.Validate(nil, &badIn{Name: "x"})
-	assert.True(t, errors.Is(err, dv8.ErrDirective))
+	err = dv8.Validate(context.Background(), &badIn{Name: "x"})
+	assert.True(errors.Is(err, dv8.ErrDirective))
 
 	// A data error is not a directive error
-	err = dv8.Validate(nil, &goodIn{Age: 200})
-	assert.Error(t, err)
-	assert.False(t, errors.Is(err, dv8.ErrDirective))
+	err = dv8.Validate(context.Background(), &goodIn{Age: 200})
+	assert.Error(err)
+	assert.False(errors.Is(err, dv8.ErrDirective))
 }

@@ -22,7 +22,7 @@ import (
 	"testing"
 
 	"github.com/microbus-io/errors"
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 type plainValidated struct {
@@ -50,6 +50,8 @@ func (p *forbiddenValidated) Validate(ctx context.Context) error {
 }
 
 func TestStatus_DataErrors(t *testing.T) {
+	assert := testarossa.For(t)
+
 	// A tag violation is attributed to the input data
 	x := struct {
 		S string `dv8:"len<=2"`
@@ -57,7 +59,7 @@ func TestStatus_DataErrors(t *testing.T) {
 		S: "abc",
 	}
 	err := Validate(nil, &x)
-	assert.Equal(t, http.StatusBadRequest, errors.StatusCode(err))
+	assert.Equal(http.StatusBadRequest, errors.StatusCode(err))
 
 	// The status survives nesting prefixes
 	type inner struct {
@@ -69,32 +71,36 @@ func TestStatus_DataErrors(t *testing.T) {
 		A: []*inner{{}},
 	}
 	err = Validate(nil, &y)
-	assert.Equal(t, http.StatusBadRequest, errors.StatusCode(err))
-	assert.ErrorContains(t, err, "A: ")
-	assert.ErrorContains(t, err, "[0]: ")
-	assert.ErrorContains(t, err, "S: ")
+	assert.Equal(http.StatusBadRequest, errors.StatusCode(err))
+	assert.Contains(err, "A: ")
+	assert.Contains(err, "[0]: ")
+	assert.Contains(err, "S: ")
 }
 
 func TestStatus_DirectiveErrors(t *testing.T) {
+	assert := testarossa.For(t)
+
 	// A malformed directive is not the caller's fault
 	x := struct {
 		S string `dv8:"lenght>0"`
 	}{}
 	err := Validate(nil, &x)
-	assert.True(t, stderrors.Is(err, ErrDirective))
-	assert.Equal(t, http.StatusInternalServerError, errors.StatusCode(err))
+	assert.True(stderrors.Is(err, ErrDirective))
+	assert.Equal(http.StatusInternalServerError, errors.StatusCode(err))
 }
 
 func TestStatus_CustomValidate(t *testing.T) {
+	assert := testarossa.For(t)
+
 	// A plain error from a custom validator is attributed to the input data
 	err := Validate(nil, &plainValidated{})
-	assert.Equal(t, http.StatusBadRequest, errors.StatusCode(err))
+	assert.Equal(http.StatusBadRequest, errors.StatusCode(err))
 
 	// So is a traced error carrying the default 500
 	err = Validate(nil, &tracedValidated{})
-	assert.Equal(t, http.StatusBadRequest, errors.StatusCode(err))
+	assert.Equal(http.StatusBadRequest, errors.StatusCode(err))
 
 	// A deliberate non-500 status chosen by the validator is respected
 	err = Validate(nil, &forbiddenValidated{})
-	assert.Equal(t, http.StatusForbidden, errors.StatusCode(err))
+	assert.Equal(http.StatusForbidden, errors.StatusCode(err))
 }

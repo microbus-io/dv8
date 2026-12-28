@@ -19,65 +19,73 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 func TestTime_Required(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		T time.Time `dv8:"notzero"`
 	}{
 		T: time.Now(),
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.T = time.Time{}
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestTime_Pointer(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		T *time.Time `dv8:"notzero"`
 	}{}
 	now := time.Now()
 	x.T = &now
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, now, *x.T)
+	assert.NoError(err)
+	assert.Equal(now, *x.T)
 
 	x.T = nil
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestTime_Default(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		T time.Time `dv8:"notzero,default=2006-01-02"`
 	}{
 		T: time.Time{},
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, mustParseTime("2006-01-02"), x.T)
+	assert.NoError(err)
+	assert.Equal(mustParseTime("2006-01-02"), x.T)
 
 	x.T = mustParseTime("2023-01-01")
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, mustParseTime("2023-01-01"), x.T)
+	assert.NoError(err)
+	assert.Equal(mustParseTime("2023-01-01"), x.T)
 }
 
 func TestTime_Val(t *testing.T) {
+	assert := testarossa.For(t)
+
 	gte := struct {
 		T time.Time `dv8:"val>=2006-01-02T15:04:05"`
 	}{
 		T: mustParseTime("2006-01-02"),
 	}
 	err := Validate(nil, &gte)
-	assert.ErrorContains(t, err, "later")
+	assert.Contains(err, "later")
 	gte.T = mustParseTime("2006-01-02T15:04:05")
 	err = Validate(nil, &gte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	gt := struct {
 		T time.Time `dv8:"val>2006-01-02T15:04:05"`
@@ -85,10 +93,10 @@ func TestTime_Val(t *testing.T) {
 		T: mustParseTime("2006-01-02T15:04:05"),
 	}
 	err = Validate(nil, &gt)
-	assert.ErrorContains(t, err, "later")
+	assert.Contains(err, "later")
 	gt.T = mustParseTime("2006-01-03")
 	err = Validate(nil, &gt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lte := struct {
 		T time.Time `dv8:"val<=2006-01-02T15:04:05"`
@@ -96,10 +104,10 @@ func TestTime_Val(t *testing.T) {
 		T: mustParseTime("2006-01-03"),
 	}
 	err = Validate(nil, &lte)
-	assert.ErrorContains(t, err, "earlier")
+	assert.Contains(err, "earlier")
 	lte.T = mustParseTime("2006-01-02T15:04:05")
 	err = Validate(nil, &lte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lt := struct {
 		T time.Time `dv8:"val<2006-01-02T15:04:05"`
@@ -107,10 +115,10 @@ func TestTime_Val(t *testing.T) {
 		T: mustParseTime("2006-01-02T15:04:05"),
 	}
 	err = Validate(nil, &lt)
-	assert.ErrorContains(t, err, "earlier")
+	assert.Contains(err, "earlier")
 	lt.T = mustParseTime("2006-01-02")
 	err = Validate(nil, &lt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	eq := struct {
 		T time.Time `dv8:"val==2006-01-02T15:04:05"`
@@ -118,10 +126,10 @@ func TestTime_Val(t *testing.T) {
 		T: mustParseTime("2006-01-02"),
 	}
 	err = Validate(nil, &eq)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	eq.T = mustParseTime("2006-01-02T15:04:05")
 	err = Validate(nil, &eq)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	ne := struct {
 		T time.Time `dv8:"val!=2006-01-02T15:04:05"`
@@ -129,10 +137,10 @@ func TestTime_Val(t *testing.T) {
 		T: mustParseTime("2006-01-02T15:04:05"),
 	}
 	err = Validate(nil, &ne)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	ne.T = mustParseTime("2006-01-02")
 	err = Validate(nil, &ne)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	bad := struct {
 		T time.Time `dv8:"val*=2006-01-02T15:04:05"`
@@ -140,5 +148,5 @@ func TestTime_Val(t *testing.T) {
 		T: mustParseTime("2006-01-02"),
 	}
 	err = Validate(nil, &bad)
-	assert.ErrorContains(t, err, "operator")
+	assert.Contains(err, "operator")
 }

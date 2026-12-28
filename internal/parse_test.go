@@ -18,12 +18,14 @@ package internal
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 func TestParse_Tag(t *testing.T) {
+	assert := testarossa.For(t)
+
 	parsed := ParseTag(`trim,notzero,len<=64,val>=0,oneof S|M|L,regexp ^[0-9]{2\,5}$,default=x,delegate,on ID,each len>0,each key trim,requird`)
-	assert.Equal(t, []Directive{
+	assert.Equal([]Directive{
 		{Name: "trim"},
 		{Name: "notzero"},
 		{Name: "len", Operator: "<=", Value: "64"},
@@ -38,5 +40,5 @@ func TestParse_Tag(t *testing.T) {
 		{Name: "requird"}, // Unrecognized directives are returned verbatim
 	}, parsed)
 
-	assert.Nil(t, ParseTag(""))
+	assert.Nil(ParseTag(""))
 }

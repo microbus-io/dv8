@@ -76,7 +76,7 @@ func compileArray(refType reflect.Type, tags []string, memo map[planKey]*plan) [
 		for j := 0; j < refVal.Len(); j++ {
 			err := elemPlan.execute(ctx, refVal.Index(j))
 			if err != nil {
-				return errors.New("[%d]", j, err)
+				return errors.New("[%d]: %w", j, err)
 			}
 		}
 		return nil

@@ -83,12 +83,12 @@ func compileStruct(refType reflect.Type, tags []string, memo map[planKey]*plan) 
 			if delegate != nil {
 				err := delegate.execute(ctx, rv)
 				if err != nil {
-					return errors.New("%s", name, err)
+					return errors.New("%s: %w", name, err)
 				}
 			}
 			err := fieldPlan.execute(ctx, rv)
 			if err != nil {
-				return errors.New("%s", name, err)
+				return errors.New("%s: %w", name, err)
 			}
 			return nil
 		})

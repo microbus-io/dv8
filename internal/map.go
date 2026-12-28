@@ -101,7 +101,7 @@ func compileMap(refType reflect.Type, tags []string, memo map[planKey]*plan) []s
 				}
 				err := keyPlan.execute(ctx, key)
 				if err != nil {
-					return errors.New("[%v] key", iter.Key(), err)
+					return errors.New("[%v] key: %w", iter.Key(), err)
 				}
 				if refVal.CanSet() && !key.Equal(iter.Key()) {
 					renamedKeys = append(renamedKeys, [2]reflect.Value{iter.Key(), key})
@@ -116,7 +116,7 @@ func compileMap(refType reflect.Type, tags []string, memo map[planKey]*plan) []s
 				}
 				err := valPlan.execute(ctx, val)
 				if err != nil {
-					return errors.New("[%v]", iter.Key(), err)
+					return errors.New("[%v]: %w", iter.Key(), err)
 				}
 				if refVal.CanSet() {
 					refVal.SetMapIndex(iter.Key(), val)

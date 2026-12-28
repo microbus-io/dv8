@@ -20,10 +20,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 func TestStruct_Required(t *testing.T) {
+	assert := testarossa.For(t)
+
 	type nested struct {
 		I int
 	}
@@ -35,32 +37,36 @@ func TestStruct_Required(t *testing.T) {
 		},
 	}
 	// err := Validate(nil, &x)
-	// assert.NoError(t, err)
+	// assert.NoError(err)
 
 	x.N = nil
 	err := Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestStruct_Pointer(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S *struct{ I int } `dv8:"notzero"`
 	}{}
 	s := struct{ I int }{I: 1}
 	x.S = &s
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.S.I = 0
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 
 	x.S = nil
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestStruct_Nesting(t *testing.T) {
+	assert := testarossa.For(t)
+
 	type nested struct {
 		I int `dv8:"notzero"`
 	}
@@ -72,11 +78,11 @@ func TestStruct_Nesting(t *testing.T) {
 		},
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.N.I = 0
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 
 	y := struct {
 		N nested
@@ -86,14 +92,16 @@ func TestStruct_Nesting(t *testing.T) {
 		},
 	}
 	err = Validate(nil, &y)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	y.N.I = 0
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestStruct_On1(t *testing.T) {
+	assert := testarossa.For(t)
+
 	type child struct {
 		I int
 	}
@@ -106,22 +114,24 @@ func TestStruct_On1(t *testing.T) {
 		},
 	}
 	err := Validate(nil, &x)
-	assert.Error(t, err, "greater")
+	assert.Error(err, "greater")
 
 	x.C.I = 3
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.C.I = 0
 	err = Validate(nil, &x)
-	assert.Error(t, err, "required")
+	assert.Error(err, "required")
 
 	x.C = nil
 	err = Validate(nil, &x)
-	assert.Error(t, err, "required")
+	assert.Error(err, "required")
 }
 
 func TestStruct_On2(t *testing.T) {
+	assert := testarossa.For(t)
+
 	type Timestamp struct {
 		time.Time
 	}
@@ -139,21 +149,23 @@ func TestStruct_On2(t *testing.T) {
 
 	x := MyData{}
 	err := Validate(nil, &x)
-	assert.Error(t, err, "required")
-	assert.Error(t, err, "K:")
+	assert.Error(err, "required")
+	assert.Error(err, "K:")
 
 	x.K.ID = 1
 	err = Validate(nil, &x)
-	assert.Error(t, err, "required")
-	assert.Error(t, err, "Expires:")
+	assert.Error(err, "required")
+	assert.Error(err, "Expires:")
 
 	x.Expires.Time = time.Now()
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, x.Owner.Name, "Unknown")
+	assert.NoError(err)
+	assert.Equal("Unknown", x.Owner.Name)
 }
 
 func TestStruct_Main(t *testing.T) {
+	assert := testarossa.For(t)
+
 	type Timestamp struct {
 		time.Time `dv8:"delegate"`
 	}
@@ -171,18 +183,18 @@ func TestStruct_Main(t *testing.T) {
 
 	x := MyData{}
 	err := Validate(nil, &x)
-	assert.Error(t, err, "required")
-	assert.Error(t, err, "K:")
+	assert.Error(err, "required")
+	assert.Error(err, "K:")
 
 	x.K.ID = 1
 	err = Validate(nil, &x)
-	assert.Error(t, err, "required")
-	assert.Error(t, err, "Expires:")
+	assert.Error(err, "required")
+	assert.Error(err, "Expires:")
 
 	x.Expires.Time = time.Now()
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, x.Owner.Name, "Unknown")
+	assert.NoError(err)
+	assert.Equal("Unknown", x.Owner.Name)
 }
 
 type SmallRect struct {
@@ -198,21 +210,25 @@ func (r SmallRect) Validate() error {
 }
 
 func TestStruct_Validator(t *testing.T) {
+	assert := testarossa.For(t)
+
 	small := SmallRect{W: 5, H: 5}
 	err := Validate(nil, small)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	big := SmallRect{W: 50, H: 50}
 	err = Validate(nil, big)
-	assert.ErrorContains(t, err, "too big")
+	assert.Contains(err, "too big")
 }
 
 func TestStruct_ValidatorOfAnonymous(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		SmallRect
 	}{
 		SmallRect{W: 50, H: 50},
 	}
 	err := Validate(nil, x)
-	assert.ErrorContains(t, err, "too big")
+	assert.Contains(err, "too big")
 }

@@ -19,65 +19,73 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 func TestDuration_Required(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		D time.Duration `dv8:"notzero"`
 	}{
 		D: time.Second,
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.D = 0
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestDuration_Pointer(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		D *time.Duration `dv8:"notzero"`
 	}{}
 	dur := time.Second
 	x.D = &dur
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, time.Second, *x.D)
+	assert.NoError(err)
+	assert.Equal(time.Second, *x.D)
 
 	x.D = nil
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestDuration_Default(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		D time.Duration `dv8:"notzero,default=2s"`
 	}{
 		D: 0,
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, time.Second*2, x.D)
+	assert.NoError(err)
+	assert.Equal(time.Second*2, x.D)
 
 	x.D = time.Minute
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, time.Minute, x.D)
+	assert.NoError(err)
+	assert.Equal(time.Minute, x.D)
 }
 
 func TestDuration_Val(t *testing.T) {
+	assert := testarossa.For(t)
+
 	gte := struct {
 		D time.Duration `dv8:"val>=2s"`
 	}{
 		D: 0,
 	}
 	err := Validate(nil, &gte)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 	gte.D = time.Second * 2
 	err = Validate(nil, &gte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	gt := struct {
 		D time.Duration `dv8:"val>2s"`
@@ -85,10 +93,10 @@ func TestDuration_Val(t *testing.T) {
 		D: time.Second * 2,
 	}
 	err = Validate(nil, &gt)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 	gt.D = time.Second * 3
 	err = Validate(nil, &gt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lte := struct {
 		D time.Duration `dv8:"val<=2s"`
@@ -96,10 +104,10 @@ func TestDuration_Val(t *testing.T) {
 		D: time.Second * 3,
 	}
 	err = Validate(nil, &lte)
-	assert.ErrorContains(t, err, "less")
+	assert.Contains(err, "less")
 	lte.D = time.Second * 2
 	err = Validate(nil, &lte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lt := struct {
 		D time.Duration `dv8:"val<2s"`
@@ -107,10 +115,10 @@ func TestDuration_Val(t *testing.T) {
 		D: time.Second * 2,
 	}
 	err = Validate(nil, &lt)
-	assert.ErrorContains(t, err, "less")
+	assert.Contains(err, "less")
 	lt.D = time.Second * 1
 	err = Validate(nil, &lt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	eq := struct {
 		D time.Duration `dv8:"val==2s"`
@@ -118,10 +126,10 @@ func TestDuration_Val(t *testing.T) {
 		D: time.Second * 1,
 	}
 	err = Validate(nil, &eq)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	eq.D = time.Second * 2
 	err = Validate(nil, &eq)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	ne := struct {
 		D time.Duration `dv8:"val!=2s"`
@@ -129,10 +137,10 @@ func TestDuration_Val(t *testing.T) {
 		D: time.Second * 2,
 	}
 	err = Validate(nil, &ne)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	ne.D = time.Second * 1
 	err = Validate(nil, &ne)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	bad := struct {
 		D time.Duration `dv8:"val*=2s"`
@@ -140,5 +148,5 @@ func TestDuration_Val(t *testing.T) {
 		D: 0,
 	}
 	err = Validate(nil, &bad)
-	assert.ErrorContains(t, err, "operator")
+	assert.Contains(err, "operator")
 }

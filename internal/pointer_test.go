@@ -19,7 +19,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 type BigRect struct {
@@ -35,21 +35,25 @@ func (r *BigRect) Validate() error {
 }
 
 func TestPointer_Validator(t *testing.T) {
+	assert := testarossa.For(t)
+
 	small := BigRect{W: 5, H: 5}
 	err := Validate(nil, &small)
-	assert.ErrorContains(t, err, "too small")
+	assert.Contains(err, "too small")
 
 	big := BigRect{W: 50, H: 50}
 	err = Validate(nil, &big)
-	assert.NoError(t, err)
+	assert.NoError(err)
 }
 
 func TestPointer_ValidatorOfAnonymous(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		*BigRect
 	}{
 		&BigRect{W: 5, H: 5},
 	}
 	err := Validate(nil, x)
-	assert.ErrorContains(t, err, "too small")
+	assert.Contains(err, "too small")
 }

@@ -19,65 +19,73 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 func TestInt_Required(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		I int `dv8:"notzero"`
 	}{
 		I: 1,
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.I = 0
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestInt_Pointer(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		I *int `dv8:"notzero"`
 	}{}
 	i := 1
 	x.I = &i
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, *x.I)
+	assert.NoError(err)
+	assert.Equal(1, *x.I)
 
 	x.I = nil
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestInt_Default(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		I int `dv8:"notzero,default=2"`
 	}{
 		I: 0,
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, 2, x.I)
+	assert.NoError(err)
+	assert.Equal(2, x.I)
 
 	x.I = 8
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, 8, x.I)
+	assert.NoError(err)
+	assert.Equal(8, x.I)
 }
 
 func TestInt_Val(t *testing.T) {
+	assert := testarossa.For(t)
+
 	gte := struct {
 		I int `dv8:"val>=2"`
 	}{
 		I: 0,
 	}
 	err := Validate(nil, &gte)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 	gte.I = 2
 	err = Validate(nil, &gte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	gt := struct {
 		I int `dv8:"val>2"`
@@ -85,10 +93,10 @@ func TestInt_Val(t *testing.T) {
 		I: 2,
 	}
 	err = Validate(nil, &gt)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 	gt.I = 3
 	err = Validate(nil, &gt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lte := struct {
 		I int `dv8:"val<=2"`
@@ -96,10 +104,10 @@ func TestInt_Val(t *testing.T) {
 		I: 3,
 	}
 	err = Validate(nil, &lte)
-	assert.ErrorContains(t, err, "less")
+	assert.Contains(err, "less")
 	lte.I = 2
 	err = Validate(nil, &lte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lt := struct {
 		I int `dv8:"val<2"`
@@ -107,10 +115,10 @@ func TestInt_Val(t *testing.T) {
 		I: 2,
 	}
 	err = Validate(nil, &lt)
-	assert.ErrorContains(t, err, "less")
+	assert.Contains(err, "less")
 	lt.I = 1
 	err = Validate(nil, &lt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	eq := struct {
 		I int `dv8:"val==2"`
@@ -118,10 +126,10 @@ func TestInt_Val(t *testing.T) {
 		I: 1,
 	}
 	err = Validate(nil, &eq)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	eq.I = 2
 	err = Validate(nil, &eq)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	ne := struct {
 		I int `dv8:"val!=2"`
@@ -129,10 +137,10 @@ func TestInt_Val(t *testing.T) {
 		I: 2,
 	}
 	err = Validate(nil, &ne)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	ne.I = 1
 	err = Validate(nil, &ne)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	bad := struct {
 		I int `dv8:"val*=2"`
@@ -140,10 +148,12 @@ func TestInt_Val(t *testing.T) {
 		I: 0,
 	}
 	err = Validate(nil, &bad)
-	assert.ErrorContains(t, err, "operator")
+	assert.Contains(err, "operator")
 }
 
 func TestInt_Types(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		I   int   `dv8:"val>2"`
 		I8  int8  `dv8:"val>2"`
@@ -158,7 +168,7 @@ func TestInt_Types(t *testing.T) {
 		I64: 0,
 	}
 	err := Validate(nil, &x)
-	assert.Error(t, err, "greater")
+	assert.Error(err, "greater")
 
 	x.I = 3
 	x.I8 = 3
@@ -166,10 +176,12 @@ func TestInt_Types(t *testing.T) {
 	x.I32 = 3
 	x.I64 = 3
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 }
 
 func TestInt_PrimitiveType(t *testing.T) {
+	assert := testarossa.For(t)
+
 	type Primitive int
 	x := struct {
 		I Primitive `dv8:"val>2"`
@@ -177,11 +189,11 @@ func TestInt_PrimitiveType(t *testing.T) {
 		I: 1,
 	}
 	err := Validate(nil, &x)
-	assert.Error(t, err, "greater")
+	assert.Error(err, "greater")
 
 	x.I = 3
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 }
 
 type Month int
@@ -194,11 +206,13 @@ func (m Month) Validate() error {
 }
 
 func TestInt_Validator(t *testing.T) {
+	assert := testarossa.For(t)
+
 	jan := Month(1)
 	err := Validate(nil, &jan)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	bad := Month(13)
 	err = Validate(nil, &bad)
-	assert.ErrorContains(t, err, "invalid value")
+	assert.Contains(err, "invalid value")
 }

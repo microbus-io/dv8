@@ -18,91 +18,101 @@ package internal
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/microbus-io/testarossa"
 )
 
 func TestString_Required(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S string `dv8:"notzero"`
 	}{
 		S: "Foo",
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.S = ""
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestString_Pointer(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S *string `dv8:"notzero"`
 	}{}
 	s := "foo"
 	x.S = &s
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, "foo", *x.S)
+	assert.NoError(err)
+	assert.Equal("foo", *x.S)
 
 	x.S = nil
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestString_Default(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S string `dv8:"notzero,default=Foo"`
 	}{
 		S: "",
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, "Foo", x.S)
+	assert.NoError(err)
+	assert.Equal("Foo", x.S)
 
 	x.S = "Foo"
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, "Foo", x.S)
+	assert.NoError(err)
+	assert.Equal("Foo", x.S)
 }
 
 func TestString_LenMulti(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S string `dv8:"len>2,len<=8"`
 	}{
 		S: "",
 	}
 	err := Validate(nil, &x)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 
 	x.S = "12"
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 
 	x.S = "123"
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.S = "12345678"
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.S = "123456789"
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "less")
+	assert.Contains(err, "less")
 }
 
 func TestString_Len(t *testing.T) {
+	assert := testarossa.For(t)
+
 	gte := struct {
 		S string `dv8:"len>=2"`
 	}{
 		S: "",
 	}
 	err := Validate(nil, &gte)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 	gte.S = "12"
 	err = Validate(nil, &gte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	gt := struct {
 		S string `dv8:"len>2"`
@@ -110,10 +120,10 @@ func TestString_Len(t *testing.T) {
 		S: "12",
 	}
 	err = Validate(nil, &gt)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 	gt.S = "123"
 	err = Validate(nil, &gt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lte := struct {
 		S string `dv8:"len<=2"`
@@ -121,10 +131,10 @@ func TestString_Len(t *testing.T) {
 		S: "123",
 	}
 	err = Validate(nil, &lte)
-	assert.ErrorContains(t, err, "less")
+	assert.Contains(err, "less")
 	lte.S = "12"
 	err = Validate(nil, &lte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lt := struct {
 		S string `dv8:"len<2"`
@@ -132,10 +142,10 @@ func TestString_Len(t *testing.T) {
 		S: "12",
 	}
 	err = Validate(nil, &lt)
-	assert.ErrorContains(t, err, "less")
+	assert.Contains(err, "less")
 	lt.S = "1"
 	err = Validate(nil, &lt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	eq := struct {
 		S string `dv8:"len==2"`
@@ -143,10 +153,10 @@ func TestString_Len(t *testing.T) {
 		S: "123",
 	}
 	err = Validate(nil, &eq)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	eq.S = "12"
 	err = Validate(nil, &eq)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	ne := struct {
 		S string `dv8:"len!=2"`
@@ -154,10 +164,10 @@ func TestString_Len(t *testing.T) {
 		S: "12",
 	}
 	err = Validate(nil, &ne)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	ne.S = "1"
 	err = Validate(nil, &ne)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	bad := struct {
 		S string `dv8:"len*=2"`
@@ -165,10 +175,12 @@ func TestString_Len(t *testing.T) {
 		S: "",
 	}
 	err = Validate(nil, &bad)
-	assert.ErrorContains(t, err, "operator")
+	assert.Contains(err, "operator")
 }
 
 func TestString_Trim(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S string `dv8:"len>2,trim"`
 	}{
@@ -176,16 +188,18 @@ func TestString_Trim(t *testing.T) {
 	}
 
 	err := Validate(nil, &x)
-	assert.Error(t, err, "length")
-	assert.Equal(t, "", x.S)
+	assert.Error(err, "length")
+	assert.Equal("", x.S)
 
 	x.S = "  Foo  "
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, "Foo", x.S)
+	assert.NoError(err)
+	assert.Equal("Foo", x.S)
 }
 
 func TestString_NoTrim(t *testing.T) {
+	assert := testarossa.For(t)
+
 	// Not trimming is the default
 	x := struct {
 		S string `dv8:"len>=7"`
@@ -193,21 +207,23 @@ func TestString_NoTrim(t *testing.T) {
 		S: "  Foo  ",
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, "  Foo  ", x.S)
+	assert.NoError(err)
+	assert.Equal("  Foo  ", x.S)
 }
 
 func TestString_Val(t *testing.T) {
+	assert := testarossa.For(t)
+
 	gte := struct {
 		S string `dv8:"val>=2"`
 	}{
 		S: "",
 	}
 	err := Validate(nil, &gte)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 	gte.S = "2"
 	err = Validate(nil, &gte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	gt := struct {
 		S string `dv8:"val>2"`
@@ -215,10 +231,10 @@ func TestString_Val(t *testing.T) {
 		S: "2",
 	}
 	err = Validate(nil, &gt)
-	assert.ErrorContains(t, err, "greater")
+	assert.Contains(err, "greater")
 	gt.S = "21"
 	err = Validate(nil, &gt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lte := struct {
 		S string `dv8:"val<=2"`
@@ -226,10 +242,10 @@ func TestString_Val(t *testing.T) {
 		S: "21",
 	}
 	err = Validate(nil, &lte)
-	assert.ErrorContains(t, err, "less")
+	assert.Contains(err, "less")
 	lte.S = "2"
 	err = Validate(nil, &lte)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	lt := struct {
 		S string `dv8:"val<2"`
@@ -237,10 +253,10 @@ func TestString_Val(t *testing.T) {
 		S: "2",
 	}
 	err = Validate(nil, &lt)
-	assert.ErrorContains(t, err, "less")
+	assert.Contains(err, "less")
 	lt.S = "19"
 	err = Validate(nil, &lt)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	eq := struct {
 		S string `dv8:"val==2"`
@@ -248,10 +264,10 @@ func TestString_Val(t *testing.T) {
 		S: "1",
 	}
 	err = Validate(nil, &eq)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	eq.S = "2"
 	err = Validate(nil, &eq)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	ne := struct {
 		S string `dv8:"val!=2"`
@@ -259,10 +275,10 @@ func TestString_Val(t *testing.T) {
 		S: "2",
 	}
 	err = Validate(nil, &ne)
-	assert.ErrorContains(t, err, "equal")
+	assert.Contains(err, "equal")
 	ne.S = "1"
 	err = Validate(nil, &ne)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	bad := struct {
 		S string `dv8:"val*=2"`
@@ -270,25 +286,29 @@ func TestString_Val(t *testing.T) {
 		S: "",
 	}
 	err = Validate(nil, &bad)
-	assert.ErrorContains(t, err, "operator")
+	assert.Contains(err, "operator")
 }
 
 func TestString_Regexp(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S string `dv8:"trim,regexp ^[A-Z]*$"`
 	}{
 		S: " Foo ",
 	}
 	err := Validate(nil, &x)
-	assert.ErrorContains(t, err, "pattern")
+	assert.Contains(err, "pattern")
 
 	x.S = " FOO "
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, x.S, "FOO")
+	assert.NoError(err)
+	assert.Equal("FOO", x.S)
 }
 
 func TestString_EscapedComma(t *testing.T) {
+	assert := testarossa.For(t)
+
 	// Go's tag syntax consumes one level of escaping, so \\, in source reaches dv8 as \,
 	x := struct {
 		S string `dv8:"notzero,regexp ^[0-9]{2\\,4}$"`
@@ -296,15 +316,15 @@ func TestString_EscapedComma(t *testing.T) {
 		S: "123",
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.S = "12345"
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "pattern")
+	assert.Contains(err, "pattern")
 
 	x.S = ""
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 
 	y := struct {
 		S string `dv8:"oneof a\\,b|c"`
@@ -312,29 +332,33 @@ func TestString_EscapedComma(t *testing.T) {
 		S: "a,b",
 	}
 	err = Validate(nil, &y)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	y.S = "a"
 	err = Validate(nil, &y)
-	assert.ErrorContains(t, err, "one of")
+	assert.Contains(err, "one of")
 }
 
 func TestString_RegexpBackslash(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S string `dv8:"regexp ^\\.$"`
 	}{
 		S: "m",
 	}
 	err := Validate(nil, &x)
-	assert.ErrorContains(t, err, "pattern")
+	assert.Contains(err, "pattern")
 
 	x.S = "."
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, x.S, ".")
+	assert.NoError(err)
+	assert.Equal(".", x.S)
 }
 
 func TestString_EscapedQuote(t *testing.T) {
+	assert := testarossa.For(t)
+
 	// Go's tag syntax unescapes \" to a literal quote in the directive's value
 	x := struct {
 		S string `dv8:"notzero,regexp ^\"[a-z]+\"$"`
@@ -342,14 +366,16 @@ func TestString_EscapedQuote(t *testing.T) {
 		S: `"abc"`,
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.S = "abc"
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "pattern")
+	assert.Contains(err, "pattern")
 }
 
 func TestString_LiteralBackslash(t *testing.T) {
+	assert := testarossa.For(t)
+
 	// Go's tag syntax unescapes \\\\ to \\, which the regexp matches as a literal backslash.
 	// The backslash is not followed by a comma, so it does not act as a dv8 escape.
 	x := struct {
@@ -358,65 +384,71 @@ func TestString_LiteralBackslash(t *testing.T) {
 		S: `\`,
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.S = "m"
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "pattern")
+	assert.Contains(err, "pattern")
 
 	x.S = ""
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "required")
+	assert.Contains(err, "required")
 }
 
 func TestString_ToLower(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S string `dv8:"tolower,default=foo"`
 	}{
 		S: "",
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, "foo", x.S)
+	assert.NoError(err)
+	assert.Equal("foo", x.S)
 
 	x.S = "FOO"
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, "foo", x.S)
+	assert.NoError(err)
+	assert.Equal("foo", x.S)
 }
 
 func TestString_ToUpper(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S string `dv8:"toupper,default=FOO"`
 	}{
 		S: "",
 	}
 	err := Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, "FOO", x.S)
+	assert.NoError(err)
+	assert.Equal("FOO", x.S)
 
 	x.S = "foo"
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
-	assert.Equal(t, "FOO", x.S)
+	assert.NoError(err)
+	assert.Equal("FOO", x.S)
 }
 
 func TestString_OneOf(t *testing.T) {
+	assert := testarossa.For(t)
+
 	x := struct {
 		S string `dv8:"oneof Sun|Mon|Tue|Wed|Thu|Fri|Sat"`
 	}{
 		S: "Foo",
 	}
 	err := Validate(nil, &x)
-	assert.ErrorContains(t, err, "one of")
+	assert.Contains(err, "one of")
 
 	x.S = "Mon"
 	err = Validate(nil, &x)
-	assert.NoError(t, err)
+	assert.NoError(err)
 
 	x.S = ""
 	err = Validate(nil, &x)
-	assert.ErrorContains(t, err, "one of")
+	assert.Contains(err, "one of")
 
 	y := struct {
 		S string `dv8:"oneof |A|B|C"`
@@ -424,5 +456,5 @@ func TestString_OneOf(t *testing.T) {
 		S: "",
 	}
 	err = Validate(nil, &y)
-	assert.NoError(t, err)
+	assert.NoError(err)
 }
