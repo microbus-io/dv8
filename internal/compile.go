@@ -82,7 +82,7 @@ func checkDirectives(refType reflect.Type, dirs []string) error {
 		base = base.Elem()
 	}
 	// Value directives may target the field itself, its "on" fields, or its "delegate" field
-	targets := []reflect.Type{base}
+	targets := []reflect.Type{refType}
 	for _, d := range dirs {
 		if strings.HasPrefix(d, "on ") {
 			if base.Kind() != reflect.Struct {
@@ -161,6 +161,13 @@ func checkDirectives(refType reflect.Type, dirs []string) error {
 // It returns nil if valid, errNotApplicable if the directive doesn't apply to the type,
 // or an ErrDirective-wrapped error if the directive is malformed.
 func checkValueDirective(refType reflect.Type, d string) error {
+	if d == "notnil" {
+		switch refType.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Map, reflect.Interface:
+			return nil
+		}
+		return errNotApplicable
+	}
 	for refType.Kind() == reflect.Pointer {
 		refType = refType.Elem()
 	}

@@ -22,7 +22,7 @@ import (
 // Directive is one parsed directive of a dv8 struct tag.
 type Directive struct {
 	Prefixes []string // "each" and "key" prefixes, outermost first
-	Name     string   // "notzero", "trim", "tolower", "toupper", "len", "val", "oneof", "regexp", "default", "delegate", "on", "-", or the verbatim text of an unrecognized directive
+	Name     string   // "notzero", "notnil", "trim", "tolower", "toupper", "len", "val", "oneof", "regexp", "default", "delegate", "on", "-", or the verbatim text of an unrecognized directive
 	Operator string   // the comparison operator of a "len" or "val" directive
 	Value    string   // the operand: the bound, pattern, set of values, default value, or field name
 }
@@ -50,7 +50,7 @@ func ParseTag(tag string) []Directive {
 			break
 		}
 		switch {
-		case d == "notzero" || d == "trim" || d == "tolower" || d == "toupper" || d == "delegate" || d == "-":
+		case d == "notzero" || d == "notnil" || d == "trim" || d == "tolower" || d == "toupper" || d == "delegate" || d == "-":
 			dir.Name = d
 		case strings.HasPrefix(d, "default="):
 			dir.Name = "default"

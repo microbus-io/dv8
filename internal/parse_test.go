@@ -24,10 +24,11 @@ import (
 func TestParse_Tag(t *testing.T) {
 	assert := testarossa.For(t)
 
-	parsed := ParseTag(`trim,notzero,len<=64,val>=0,oneof S|M|L,regexp ^[0-9]{2\,5}$,default=x,delegate,on ID,each len>0,each key trim,requird`)
+	parsed := ParseTag(`trim,notzero,notnil,len<=64,val>=0,oneof S|M|L,regexp ^[0-9]{2\,5}$,default=x,delegate,on ID,each len>0,each key trim,requird`)
 	assert.Equal([]Directive{
 		{Name: "trim"},
 		{Name: "notzero"},
+		{Name: "notnil"},
 		{Name: "len", Operator: "<=", Value: "64"},
 		{Name: "val", Operator: ">=", Value: "0"},
 		{Name: "oneof", Value: "S|M|L"},

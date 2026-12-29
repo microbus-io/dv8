@@ -35,7 +35,7 @@ func compileArray(refType reflect.Type, tags []string, memo map[planKey]*plan) [
 			eachTags = append(eachTags, t[len("each "):])
 			continue
 		}
-		if t == "notzero" && refType.Kind() == reflect.Slice {
+		if (t == "notzero" || t == "notnil") && refType.Kind() == reflect.Slice {
 			checks = append(checks, func(refVal reflect.Value) error {
 				if refVal.IsNil() {
 					return errInvalid("value is required")

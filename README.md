@@ -44,8 +44,9 @@ if err != nil {
 
 |Directive|Applicable types|Effect|
 |---|---|---|
-|`notzero`|`any`|Requires a value that is not the type's zero value: non-`nil` for pointers, arrays and maps, non-empty for strings, `true` for booleans|
-|`default`|`string`, `int`, `float`, `bool`, `time.Time`, `time.Duration`|Sets a default value when the zero-value is provided|
+|`notzero`|`any`|Requires a value that is not the type's zero value: non-`nil` for arrays and maps, non-empty for strings, `true` for booleans. A pointer must be non-`nil` and point to a value that satisfies `notzero`|
+|`notnil`|`*any`, `[]any`, `map[any]any`, `any`|Requires a non-`nil` value. Unlike `notzero`, a pointer to a zero value is accepted|
+|`default`|`string`, `int`, `float`, `bool`, `time.Time`, `time.Duration`|Sets a default value when the zero-value is provided. On a pointer to one of these types, replaces `nil` only (see below)|
 |`val` with `==` or `!=`|`string`, `int`, `float`, `bool`, `time.Time`, `time.Duration`|Enforces an equality constraint on the value|
 |`val` with `<=`, `<`, `>=` or `>`|`string`, `int`, `float`, `time.Time`, `time.Duration`|Enforces an ordering constraint on the value. Strings compare lexicographically, so `"9" > "10"`|
 |`len` with `==`, `!=`, `<=`, `<`, `>=` or `>`|`string`, `[]any`, `map[any]any`|Enforces a constraint on the length of the string (in runes, not bytes), array or map. A `nil` array or map has length 0; use `notzero` to check for `nil`|
@@ -69,6 +70,25 @@ type Card struct {
     Number string `dv8:"notzero,regexp ^[0-9]{13\\,19}$"`
 }
 ```
+
+## Pointers
+
+Use a pointer to tell a value that was not provided (`nil`) apart from an explicit zero.
+Constraints such as `val` and `len` are skipped when the pointer is `nil`, and are checked against the pointed-to value otherwise.
+
+```go
+type Page struct {
+    // Optional: nil is set to 10, an explicit 0 is kept
+    Limit  *int `dv8:"default=10,val>=0"`
+    // Must be provided, 0 is allowed
+    Offset *int `dv8:"notnil,val>=0"`
+    // Must be provided and must not be 0
+    Count  *int `dv8:"notzero"`
+}
+```
+
+A `default` is applied before the other directives are checked, so it satisfies `notnil`.
+A `nil` pointer to a struct is never allocated, even if the struct routes a `default` to one of its fields with `on` or `delegate`.
 
 ## `on` and `delegate`
 

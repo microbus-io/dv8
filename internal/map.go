@@ -42,7 +42,7 @@ func compileMap(refType reflect.Type, tags []string, memo map[planKey]*plan) []s
 			keyTags = append(keyTags, t[len("key "):])
 			continue
 		}
-		if t == "notzero" {
+		if t == "notzero" || t == "notnil" {
 			checks = append(checks, func(refVal reflect.Value) error {
 				if refVal.IsNil() {
 					return errInvalid("value is required")

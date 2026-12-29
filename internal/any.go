@@ -51,10 +51,26 @@ func buildSteps(refType reflect.Type, tags []string, memo map[planKey]*plan) []s
 			steps = compileMap(refType, tags, memo)
 		case reflect.Array, reflect.Slice:
 			steps = compileArray(refType, tags, memo)
+		case reflect.Interface:
+			steps = compileInterface(tags)
 		}
 	}
 	steps = append(steps, compileValidatorCall(refType)...)
 	return steps
+}
+
+// compileInterface compiles the validation of an interface against the tags.
+// Only notnil is enforced because the dynamic type is unknown at compile time.
+func compileInterface(tags []string) []step {
+	if !tagsContain(tags, "notnil") {
+		return nil
+	}
+	return []step{func(_ context.Context, refVal reflect.Value) error {
+		if refVal.IsNil() {
+			return errInvalid("value is required")
+		}
+		return nil
+	}}
 }
 
 var (
