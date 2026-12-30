@@ -16,65 +16,35 @@ limitations under the License.
 package internal
 
 import (
-	"context"
+	"fmt"
 	"reflect"
 	"strconv"
-	"strings"
-
-	"github.com/microbus-io/errors"
 )
 
 // compileBool compiles the validation of a boolean against the tags.
-func compileBool(tags []string) []step {
-	required := false
-	hasDefault := false
-	var def bool
-	for _, t := range tags {
-		if t == "notzero" {
-			required = true
-		} else if !hasDefault && strings.HasPrefix(t, "default=") {
-			v, err := strconv.ParseBool(t[len("default="):])
-			if err != nil {
-				continue
-			}
-			def = v
-			hasDefault = true
+func compileBool(p *plan, refType reflect.Type, tags []string) error {
+	s, err := compileScalar(p, refType, tags, strconv.ParseBool, strconv.ParseBool)
+	if err != nil || s.isEmpty() {
+		return err
+	}
+	for _, c := range s.checks {
+		if c.operator != "==" && c.operator != "!=" {
+			return fmt.Errorf("%w: unsupported operator '%s'", ErrDirective, c.operator)
 		}
 	}
-	type valCheck struct {
-		operator string
-		v        bool
-	}
-	var checks []valCheck
-	for _, t := range tags {
-		if strings.HasPrefix(t, "val") && len(t) > 4 {
-			operator, value, err := splitOpValue(t, 3)
-			if err != nil {
-				continue
-			}
-			v, err := strconv.ParseBool(value)
-			if err != nil {
-				continue
-			}
-			checks = append(checks, valCheck{operator, v})
-		}
-	}
-	if !required && !hasDefault && len(checks) == 0 {
-		return nil
-	}
-	return []step{func(_ context.Context, refVal reflect.Value) error {
+	p.steps = append(p.steps, func(_ *run, refVal reflect.Value) error {
 		b := refVal.Bool()
-		if !b && hasDefault && def {
+		if !b && s.hasDefault && s.def {
 			if !refVal.CanSet() {
-				return errors.New("data must be passed by reference")
+				return errNotSettable(refVal)
 			}
-			refVal.SetBool(def)
-			b = def
+			refVal.SetBool(s.def)
+			b = s.def
 		}
-		if !b && required {
+		if !b && s.required {
 			return errInvalid("non-zero value is required")
 		}
-		for _, c := range checks {
+		for _, c := range s.checks {
 			switch {
 			case c.operator == "!=" && b == c.v:
 				return errInvalid("must not equal %v", c.v)
@@ -83,5 +53,6 @@ func compileBool(tags []string) []step {
 			}
 		}
 		return nil
-	}}
+	})
+	return nil
 }

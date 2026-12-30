@@ -16,65 +16,29 @@ limitations under the License.
 package internal
 
 import (
-	"context"
 	"reflect"
-	"strings"
 	"time"
-
-	"github.com/microbus-io/errors"
 )
 
 // compileDuration compiles the validation of a duration against the tags.
-func compileDuration(tags []string) []step {
-	required := false
-	hasDefault := false
-	var def time.Duration
-	for _, t := range tags {
-		if t == "notzero" {
-			required = true
-		} else if !hasDefault && strings.HasPrefix(t, "default=") {
-			v, err := time.ParseDuration(t[len("default="):])
-			if err != nil {
-				continue
-			}
-			def = v
-			hasDefault = true
-		}
+func compileDuration(p *plan, refType reflect.Type, tags []string) error {
+	s, err := compileScalar(p, refType, tags, time.ParseDuration, time.ParseDuration)
+	if err != nil || s.isEmpty() {
+		return err
 	}
-	type valCheck struct {
-		operator string
-		v        time.Duration
-	}
-	var checks []valCheck
-	for _, t := range tags {
-		if strings.HasPrefix(t, "val") && len(t) > 4 {
-			operator, value, err := splitOpValue(t, 3)
-			if err != nil {
-				continue
-			}
-			v, err := time.ParseDuration(value)
-			if err != nil {
-				continue
-			}
-			checks = append(checks, valCheck{operator, v})
-		}
-	}
-	if !required && !hasDefault && len(checks) == 0 {
-		return nil
-	}
-	return []step{func(_ context.Context, refVal reflect.Value) error {
+	p.steps = append(p.steps, func(_ *run, refVal reflect.Value) error {
 		d := time.Duration(refVal.Int())
-		if d == 0 && hasDefault && def != 0 {
+		if d == 0 && s.hasDefault && s.def != 0 {
 			if !refVal.CanSet() {
-				return errors.New("data must be passed by reference")
+				return errNotSettable(refVal)
 			}
-			refVal.SetInt(int64(def))
-			d = def
+			refVal.SetInt(int64(s.def))
+			d = s.def
 		}
-		if d == 0 && required {
+		if d == 0 && s.required {
 			return errInvalid("non-zero value is required")
 		}
-		for _, c := range checks {
+		for _, c := range s.checks {
 			switch {
 			case c.operator == "<=" && d > c.v:
 				return errInvalid("must be less than or equal to %v", c.v)
@@ -91,5 +55,6 @@ func compileDuration(tags []string) []step {
 			}
 		}
 		return nil
-	}}
+	})
+	return nil
 }

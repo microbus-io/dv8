@@ -27,9 +27,10 @@ import (
 var ErrDirective = internal.ErrDirective
 
 /*
-Validate takes in a reference to one or more data struct (pointer, map of, slice of)
-and validates each of its fields against their dv8 field tags.
-It recurses into nested structs.
+Validate takes in one or more data structs, or slices or maps of them, and validates each of their fields
+against their dv8 field tags. It recurses into nested structs.
+Pass the data by reference if any of the directives may modify it, or else Validate fails when they do.
+A pointer is a reference, as is a slice. A map is not, unless its values are pointers.
 The context is passed to any type in the object graph that implements the Validator interface.
 A nil ctx is tolerated and replaced with context.Background.
 

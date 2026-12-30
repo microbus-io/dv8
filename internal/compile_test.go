@@ -216,7 +216,7 @@ func TestCompile_EachKeyNesting(t *testing.T) {
 		M map[string]map[string]int `dv8:"each key trim"`
 	}{}
 	err = Validate(nil, &y)
-	assert.NoError(err) // trim on a string key is valid
+	assert.True(errors.Is(err, ErrDirective)) // Keys are read-only
 
 	z := struct {
 		M map[string][]int `dv8:"each key len>0"`

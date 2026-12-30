@@ -16,9 +16,7 @@ limitations under the License.
 package internal
 
 import (
-	"context"
 	"reflect"
-	"strconv"
 	"strings"
 
 	"github.com/microbus-io/errors"
@@ -26,59 +24,56 @@ import (
 
 // compileArray compiles the validation of an array or slice against the tags.
 // Unprefixed directives apply to the array itself; "each" directives distribute to its elements.
-func compileArray(refType reflect.Type, tags []string, memo map[planKey]*plan) []step {
-	var eachTags []string
-	// Array-level checks run in tag order
-	var checks []func(refVal reflect.Value) error
+func (pr planner) compileArray(p *plan, refType reflect.Type, tags []string) error {
+	isSlice := refType.Kind() == reflect.Slice
 	for _, t := range tags {
 		if strings.HasPrefix(t, "each ") {
-			eachTags = append(eachTags, t[len("each "):])
 			continue
-		}
-		if (t == "notzero" || t == "notnil") && refType.Kind() == reflect.Slice {
-			checks = append(checks, func(refVal reflect.Value) error {
-				if refVal.IsNil() {
-					return errInvalid("value is required")
-				}
-				return nil
-			})
-		}
-		if strings.HasPrefix(t, "len") && len(t) > 4 {
-			operator, value, err := splitOpValue(t, 3)
-			if err != nil {
-				continue
-			}
-			l, err := strconv.Atoi(value)
-			if err != nil {
-				continue
-			}
-			checks = append(checks, compileLenCheck(operator, l))
-		}
-	}
-	elemPlan := buildPlan(refType.Elem(), eachTags, memo)
-	if elemPlan.isEmpty() {
-		elemPlan = nil
-	}
-	if len(checks) == 0 && elemPlan == nil {
-		return nil
-	}
-	return []step{func(ctx context.Context, refVal reflect.Value) error {
-		for _, check := range checks {
-			err := check(refVal)
+		} else if isSlice && (t == "notzero" || t == "notnil") {
+			p.steps = append(p.steps, requireNonZero)
+		} else if strings.HasPrefix(t, "len") {
+			check, err := compileLenCheck(t)
 			if err != nil {
 				return err
 			}
+			p.steps = append(p.steps, check)
+		} else if t != "notzero" {
+			return errInapplicable(t, refType)
 		}
-		if elemPlan == nil {
-			return nil
-		}
-		// Nested elements
-		for j := 0; j < refVal.Len(); j++ {
-			err := elemPlan.execute(ctx, refVal.Index(j))
-			if err != nil {
-				return errors.New("[%d]: %w", j, err)
+	}
+	eachTags, err := nestedDirectives(tags, "each ")
+	if err != nil {
+		return err
+	}
+	elemPlan, err := pr.plan(refType.Elem(), eachTags, p.readOnly)
+	if err != nil {
+		return err
+	}
+	if !elemPlan.isEmpty() {
+		p.steps = append(p.steps, func(r *run, refVal reflect.Value) error {
+			for j := 0; j < refVal.Len(); j++ {
+				err := elemPlan.execute(r, refVal.Index(j))
+				if err != nil {
+					return errors.New("[%d]: %w", j, err)
+				}
 			}
+			return nil
+		})
+	}
+	if !isSlice {
+		// Unlike those of a slice, the elements of an array are part of its value
+		p.includes(elemPlan, func(refVal reflect.Value) bool {
+			for j := 0; j < refVal.Len(); j++ {
+				if elemPlan.mayChange(refVal.Index(j)) {
+					return true
+				}
+			}
+			return false
+		})
+		// Elements may set defaults
+		if tagsContain(tags, "notzero") {
+			p.steps = append(p.steps, requireNonZero)
 		}
-		return nil
-	}}
+	}
+	return nil
 }

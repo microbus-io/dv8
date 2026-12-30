@@ -16,65 +16,35 @@ limitations under the License.
 package internal
 
 import (
-	"context"
 	"reflect"
 	"strconv"
-	"strings"
-
-	"github.com/microbus-io/errors"
 )
 
 // compileInt compiles the validation of a signed integer against the tags.
-func compileInt(tags []string) []step {
-	required := false
-	hasDefault := false
-	var def int64
-	for _, t := range tags {
-		if t == "notzero" {
-			required = true
-		} else if !hasDefault && strings.HasPrefix(t, "default=") {
-			v, err := strconv.ParseInt(t[len("default="):], 10, 64)
-			if err != nil {
-				continue
-			}
-			def = v
-			hasDefault = true
-		}
+func compileInt(p *plan, refType reflect.Type, tags []string) error {
+	parse := func(value string) (int64, error) {
+		return strconv.ParseInt(value, 10, refType.Bits())
 	}
-	type valCheck struct {
-		operator string
-		v        int64
+	parseBound := func(value string) (int64, error) {
+		return strconv.ParseInt(value, 10, 64)
 	}
-	var checks []valCheck
-	for _, t := range tags {
-		if strings.HasPrefix(t, "val") && len(t) > 4 {
-			operator, value, err := splitOpValue(t, 3)
-			if err != nil {
-				continue
-			}
-			v, err := strconv.ParseInt(value, 10, 64)
-			if err != nil {
-				continue
-			}
-			checks = append(checks, valCheck{operator, v})
-		}
+	s, err := compileScalar(p, refType, tags, parse, parseBound)
+	if err != nil || s.isEmpty() {
+		return err
 	}
-	if !required && !hasDefault && len(checks) == 0 {
-		return nil
-	}
-	return []step{func(_ context.Context, refVal reflect.Value) error {
+	p.steps = append(p.steps, func(_ *run, refVal reflect.Value) error {
 		i := refVal.Int()
-		if i == 0 && hasDefault && def != 0 {
+		if i == 0 && s.hasDefault && s.def != 0 {
 			if !refVal.CanSet() {
-				return errors.New("data must be passed by reference")
+				return errNotSettable(refVal)
 			}
-			refVal.SetInt(def)
-			i = def
+			refVal.SetInt(s.def)
+			i = s.def
 		}
-		if i == 0 && required {
+		if i == 0 && s.required {
 			return errInvalid("non-zero value is required")
 		}
-		for _, c := range checks {
+		for _, c := range s.checks {
 			switch {
 			case c.operator == "<=" && i > c.v:
 				return errInvalid("must be less than or equal to %d", c.v)
@@ -91,5 +61,6 @@ func compileInt(tags []string) []step {
 			}
 		}
 		return nil
-	}}
+	})
+	return nil
 }

@@ -208,29 +208,6 @@ func TestMap_Keys(t *testing.T) {
 	assert.Contains(err, "pattern")
 }
 
-func TestMap_KeyMutation(t *testing.T) {
-	assert := testarossa.For(t)
-
-	x := struct {
-		M map[string]int `dv8:"key trim,key tolower"`
-	}{
-		M: map[string]int{" Foo ": 1, "bar": 2},
-	}
-	err := Validate(nil, &x)
-	assert.NoError(err)
-	assert.Equal(map[string]int{"foo": 1, "bar": 2}, x.M)
-
-	// Two keys folding into one is an error
-	x.M = map[string]int{" a ": 1, "a": 2}
-	err = Validate(nil, &x)
-	assert.Contains(err, "already exists")
-
-	// Mutating keys of a map not passed by reference is an error
-	x.M = map[string]int{" a ": 1}
-	err = Validate(nil, x)
-	assert.Contains(err, "reference")
-}
-
 func TestMap_KeysAndValues(t *testing.T) {
 	assert := testarossa.For(t)
 

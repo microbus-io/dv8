@@ -16,14 +16,12 @@ limitations under the License.
 package internal
 
 import (
-	"context"
+	"fmt"
 	"reflect"
 	"regexp"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
-
-	"github.com/microbus-io/errors"
 )
 
 var (
@@ -50,41 +48,34 @@ func compileRegexp(pattern string) (*regexp.Regexp, error) {
 }
 
 // compileString compiles the validation of a string against the tags.
-func compileString(tags []string) []step {
-	// Mutations run first: trim, then case folding and defaults in tag order
-	var mutations []func(s string) string
-	if tagsContain(tags, "trim") {
-		mutations = append(mutations, strings.TrimSpace)
-	}
+func compileString(p *plan, refType reflect.Type, tags []string) error {
+	// Mutations run first: trim, then the first default, then case folding in tag order
+	var trims, defaults, folds []func(s string) string
 	required := false
+	// Constraint checks run after mutations, in tag order
+	var checks []func(s string) error
 	for _, t := range tags {
+		var mutation *[]func(s string) string
+		var mutate func(s string) string
 		if t == "notzero" {
 			required = true
+		} else if t == "trim" {
+			mutation, mutate = &trims, strings.TrimSpace
 		} else if t == "toupper" {
-			mutations = append(mutations, strings.ToUpper)
+			mutation, mutate = &folds, strings.ToUpper
 		} else if t == "tolower" {
-			mutations = append(mutations, strings.ToLower)
-		} else if strings.HasPrefix(t, "default=") {
-			def := t[len("default="):]
-			mutations = append(mutations, func(s string) string {
+			mutation, mutate = &folds, strings.ToLower
+		} else if def, ok := strings.CutPrefix(t, "default="); ok {
+			mutation, mutate = &defaults, func(s string) string {
 				if s == "" {
 					return def
 				}
 				return s
-			})
-		}
-	}
-	// Constraint checks run after mutations, in tag order
-	var checks []func(s string) error
-	for _, t := range tags {
-		if strings.HasPrefix(t, "len") && len(t) > 4 {
-			operator, value, err := splitOpValue(t, 3)
-			if err != nil {
-				continue
 			}
-			l, err := strconv.Atoi(value)
+		} else if strings.HasPrefix(t, "len") {
+			operator, l, err := lenConstraint(t)
 			if err != nil {
-				continue
+				return err
 			}
 			checks = append(checks, func(s string) error {
 				strLen := len([]rune(s))
@@ -104,10 +95,10 @@ func compileString(tags []string) []step {
 				}
 				return nil
 			})
-		} else if strings.HasPrefix(t, "val") && len(t) > 4 {
+		} else if strings.HasPrefix(t, "val") {
 			operator, v, err := splitOpValue(t, 3)
 			if err != nil {
-				continue
+				return err
 			}
 			checks = append(checks, func(s string) error {
 				switch {
@@ -126,10 +117,10 @@ func compileString(tags []string) []step {
 				}
 				return nil
 			})
-		} else if strings.HasPrefix(t, "regexp ") && len(t) > 7 {
-			re, err := compileRegexp(t[7:])
+		} else if pattern, ok := strings.CutPrefix(t, "regexp "); ok && pattern != "" {
+			re, err := compileRegexp(pattern)
 			if err != nil {
-				continue
+				return fmt.Errorf("%w: %s", ErrDirective, err)
 			}
 			checks = append(checks, func(s string) error {
 				if !re.MatchString(s) {
@@ -137,35 +128,40 @@ func compileString(tags []string) []step {
 				}
 				return nil
 			})
-		} else if strings.HasPrefix(t, "oneof ") && len(t) > 6 {
-			set := t[6:]
+		} else if set, ok := strings.CutPrefix(t, "oneof "); ok && set != "" {
 			validVals := strings.Split(set, "|")
 			checks = append(checks, func(s string) error {
-				for _, v := range validVals {
-					if s == v {
-						return nil
-					}
+				if !slices.Contains(validVals, s) {
+					return errInvalid("value must be one of %s", set)
 				}
-				return errInvalid("value must be one of %s", set)
+				return nil
 			})
+		} else if t == "regexp " || t == "oneof " {
+			return fmt.Errorf("%w: incomplete directive '%s'", ErrDirective, t)
+		} else {
+			return errInapplicable(t, refType)
+		}
+		if mutation != nil {
+			err := p.willChange(t)
+			if err != nil {
+				return err
+			}
+			*mutation = append(*mutation, mutate)
 		}
 	}
+	mutations := slices.Concat(trims, defaults[:min(len(defaults), 1)], folds)
 	if len(mutations) == 0 && !required && len(checks) == 0 {
 		return nil
 	}
-	return []step{func(_ context.Context, refVal reflect.Value) error {
+	p.steps = append(p.steps, func(_ *run, refVal reflect.Value) error {
 		s := refVal.String()
-		changed := false
+		original := s
 		for _, m := range mutations {
-			mutated := m(s)
-			if mutated != s {
-				s = mutated
-				changed = true
-			}
+			s = m(s)
 		}
-		if changed {
+		if s != original {
 			if !refVal.CanSet() {
-				return errors.New("data must be passed by reference")
+				return errNotSettable(refVal)
 			}
 			refVal.SetString(s)
 		}
@@ -179,5 +175,6 @@ func compileString(tags []string) []step {
 			}
 		}
 		return nil
-	}}
+	})
+	return nil
 }

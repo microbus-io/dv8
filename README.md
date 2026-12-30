@@ -9,8 +9,8 @@
 
 ## Overview
 
-`DV8` uses Golang's struct tags to validate data of struct fields.
-Its primary purpose is validation of data entered by an untrusted source such as an end-user.
+`DV8` validates the fields of a struct against the directives in their Go struct tags.
+Its primary purpose is to validate data from an untrusted source, such as an end user.
 It draws inspiration from [Pydantic](https://docs.pydantic.dev).
 
 ```go
@@ -44,26 +44,26 @@ if err != nil {
 
 |Directive|Applicable types|Effect|
 |---|---|---|
-|`notzero`|`any`|Requires a value that is not the type's zero value: non-`nil` for arrays and maps, non-empty for strings, `true` for booleans. A pointer must be non-`nil` and point to a value that satisfies `notzero`|
+|`notzero`|`any`|Requires a value that is not the type's zero value: non-`nil` for slices, maps and interfaces, non-empty for strings, `true` for booleans. A pointer must be non-`nil` and point to a value that satisfies `notzero`|
 |`notnil`|`*any`, `[]any`, `map[any]any`, `any`|Requires a non-`nil` value. Unlike `notzero`, a pointer to a zero value is accepted|
-|`default`|`string`, `int`, `float`, `bool`, `time.Time`, `time.Duration`|Sets a default value when the zero-value is provided. On a pointer to one of these types, replaces `nil` only (see below)|
+|`default`|`string`, `int`, `float`, `bool`, `time.Time`, `time.Duration`|Replaces a zero value with the default value. On a pointer to one of these types, replaces `nil` only (see below)|
 |`val` with `==` or `!=`|`string`, `int`, `float`, `bool`, `time.Time`, `time.Duration`|Enforces an equality constraint on the value|
 |`val` with `<=`, `<`, `>=` or `>`|`string`, `int`, `float`, `time.Time`, `time.Duration`|Enforces an ordering constraint on the value. Strings compare lexicographically, so `"9" > "10"`|
-|`len` with `==`, `!=`, `<=`, `<`, `>=` or `>`|`string`, `[]any`, `map[any]any`|Enforces a constraint on the length of the string (in runes, not bytes), array or map. A `nil` array or map has length 0; use `notzero` to check for `nil`|
-|`oneof`|`string`|Check against a set of valid values separated by a `\|`|
+|`len` with `==`, `!=`, `<=`, `<`, `>=` or `>`|`string`, `[]any`, `map[any]any`|Enforces a constraint on the length of the string (in runes, not bytes), array or map. A `nil` slice or map has length 0, so use `notzero` to check for `nil`|
+|`oneof`|`string`|Requires the string to be one of a set of values separated by a `\|`|
 |`regexp`|`string`|Requires the string to match a regular expression|
 |`each`|`[]any`, `map[any]any`|Applies the directive that follows it to each of the elements of the array, or values of the map, e.g. `each len>0` (see below)|
 |`key`|`map[any]any`|Applies the directive that follows it to each of the keys of the map, e.g. `key len>0` (see below)|
-|`on`|`struct`, `*struct`|Applies the directives on the named field of the struct instead of the struct itself (see below)|
+|`on`|`struct`, `*struct`|Applies the directives to the named field of the struct (see below)|
 |`delegate`|`any`|Applies the directives set on the parent struct to the field (see below)|
-|`trim`|`string`|Trims leading and trailing whitespaces before validation|
-|`tolower`|`string`|Transforms the string to lowercase|
-|`toupper`|`string`|Transforms the string to uppercase|
-|`-`|`any`|Skips the field and stops recursion into nested fields|
+|`trim`|`string`|Trims leading and trailing whitespace before `default` is applied|
+|`tolower`|`string`|Transforms the string to lowercase, including a `default` value|
+|`toupper`|`string`|Transforms the string to uppercase, including a `default` value|
+|`-`|`any`|Skips the field and stops recursion into nested fields. `on` cannot name a skipped field|
 
-Directives are separated by commas. To include a comma inside a directive's value, such as in a regular expression
-quantifier or a `oneof` option, escape it with a backslash. Go's struct tag syntax consumes one level of escaping,
-so it is written `\\,` in the tag:
+Separate directives with commas. To include a comma inside a directive's value, such as in a regular expression
+quantifier or a `oneof` option, escape the comma with a backslash. Go's struct tag syntax consumes one level of
+escaping, so write the escaped comma as `\\,` in the tag:
 
 ```go
 type Card struct {
@@ -71,10 +71,30 @@ type Card struct {
 }
 ```
 
+## NaN and infinity
+
+A floating point `NaN` fails all `val` constraints except `!=`. `NaN` is not a zero value, so it satisfies `notzero` and
+is not replaced by `default`. A field without constraints accepts `NaN`.
+
+The bounds of a `float32` are rounded to the nearest `float32`, so that `val<=0.1` accepts a field that is set to `0.1`.
+
+To reject `NaN` without otherwise limiting the range, use infinity as the bound. Do not use `NaN` itself as the value of
+a `val` directive on a float, because `DV8` rejects the directive as malformed.
+
+```go
+type Reading struct {
+    // Any number, including infinity, but not NaN
+    Raw   float64 `dv8:"val>=-Inf"`
+    // Any finite number
+    Value float64 `dv8:"val>-Inf,val<Inf"`
+}
+```
+
 ## Pointers
 
 Use a pointer to tell a value that was not provided (`nil`) apart from an explicit zero.
-Constraints such as `val` and `len` are skipped when the pointer is `nil`, and are checked against the pointed-to value otherwise.
+When the pointer is `nil`, constraints such as `val` and `len` are skipped, so an optional field passes validation when
+it is left out. Otherwise, the constraints are checked against the value that the pointer points to.
 
 ```go
 type Page struct {
@@ -87,16 +107,18 @@ type Page struct {
 }
 ```
 
-A `default` is applied before the other directives are checked, so it satisfies `notnil`.
-A `nil` pointer to a struct is never allocated, even if the struct routes a `default` to one of its fields with `on` or `delegate`.
+`DV8` applies `default` before it checks the constraints, so a pointer that `default` fills in satisfies `notnil`.
+A `nil` pointer to a struct stays `nil`, even if `on` or `delegate` routes a `default` to one of the struct's fields.
 
 ## `on` and `delegate`
 
-`on` and `delegate` are two sides of the same wrapper-type mechanism: they route directives aimed at a struct to one
-of its fields, typically when the struct is a thin wrapper around a single meaningful value. Declare the routing
-either on the wrapper itself (`delegate`) or at its point of use (`on`).
+`on` and `delegate` both route the directives set on a struct to one of its fields. They are typically useful when the
+struct is a thin wrapper around a single meaningful value. Declare the routing either where the wrapper is used (`on`)
+or in the wrapper itself (`delegate`). `DV8` adds the routed directives to those that the field declares in its own tag,
+as if they were all set on the field. If both set a `default`, the routed one takes precedence.
 
-The `on` directive allows pushing directives one level down into a nested field of a struct. It can be useful when the struct definition is not under your control and you cannot add field tags to it. You can push validation on only one of the fields. In more complex situations, a custom `Validator` interface is needed.
+The `on` directive names the field of the struct that the directives apply to. Use `on` when you do not control the
+definition of the struct and cannot add field tags to it.
 
 ```go
 type Timestamp struct {
@@ -118,7 +140,8 @@ type MyData struct {
 }
 ```
 
-The `delegate` directive is the mirror image of `on` and allows a struct to define a field on which to apply the validations that are set on the struct itself. It is useful when the struct is under your control and you can edit its field tags.
+The `delegate` directive marks the field that receives the directives set on the struct itself. Use `delegate` when you
+control the definition of the struct and can edit its field tags.
 
 ```go
 type Timestamp struct {
@@ -140,14 +163,35 @@ type MyData struct {
 }
 ```
 
+Directives are routed to one field, one level down. The following are therefore rejected as malformed:
+
+- More than one `on` in a tag, more than one `delegate` in a struct, or an `on` that is set on a struct with a
+  `delegate`
+- Directives routed to a struct that routes them further
+- `on` that names a field promoted from an embedded struct
+- `on` without any other directive to apply to the field
+- `each` and `key` directives set on a wrapper, and `on` prefixed by `each` or `key`
+
+For anything more elaborate, implement the `Validator` interface. You can still use wrappers as the elements of an array
+or map: if `Key` has a `delegate`, `each notzero` on a `[]Key` requires each `Key` to have a non-zero `ID`.
+
 ## Arrays and maps
 
-Directives set on an array or map apply to the array or map themselves.
+Directives set on an array or map apply to the array or map itself.
 To apply a directive to each of the elements of an array or the values of a map, prefix it with `each`.
 To apply a directive to each of the keys of a map, prefix it with `key`.
-A key mutated by a directive such as `key trim` or `key tolower` is reinserted under its new value;
-two keys folding into the same mutated key is a validation error.
-Prefixes compose for nested containers: `each each len>0` reaches the strings of a `[][]string`, and
+If the elements, values or keys are structs, their own field tags are always checked.
+
+The keys of a map are read-only. `DV8` rejects directives that would change a key, such as `key trim`, or a `default` on
+a field of a struct that is used as a key. A custom `Validate` method of a key is called on a copy, and must not modify
+data that the key points to.
+
+If a directive or a custom `Validate` method may change the values of a map, `DV8` writes the values back to the map. Do
+not read such a map from another goroutine while you validate it. A map that is only checked is never written to. If the
+key of an entry contains `NaN`, validation fails if the entry's value may change, because Go cannot update such an
+entry.
+
+Combine prefixes to reach into nested containers: `each each len>0` reaches the strings of a `[][]string`, and
 `each key len>0` reaches the keys of the inner maps of a `[]map[string]int`.
 
 ```go
@@ -182,12 +226,20 @@ if err != nil {
 }
 ```
 
+## Order of validation
+
+`DV8` first changes a value with `trim`, `default`, and `tolower` or `toupper`, in this order, and then checks the
+constraints. It validates the fields of a struct in order, and calls the struct's own `Validate` method last.
+
+Each field is checked when it is visited. If two fields point to the same value, directives of the later field can
+change the value after the earlier field was checked.
+
 ## `Validator` interface
 
 The `Validator` interface enables types to define custom validations.
-`DV8` calls `Validate(ctx)` on any type in the object graph that implements the `Validator` interface
-and considers any error received as a validation error.
-The context is the one passed to `dv8.Validate`, or `context.Background` when `nil` was passed.
+`DV8` calls `Validate(ctx)` on any type in the object graph that implements the `Validator` interface,
+and treats any error that it returns as a validation error.
+The method receives the context that you pass to `dv8.Validate`, or `context.Background` if you pass `nil`.
 
 ```go
 type Validator interface {
@@ -213,26 +265,44 @@ func (r *Rect) Validate(ctx context.Context) error {
 }
 ```
 
-A parameterless `Validate() error` method is honored as a fallback, enabling interop with types that were
-not written for `DV8`. Both variants share the method name `Validate`, so a type can implement at most one of them.
+To support types that were not written for `DV8`, a `Validate() error` method without parameters works too.
+Both variants share the method name `Validate`, so a type can implement only one of them.
+
+`DV8` does not call the method on a `nil` pointer or on an unexported field. If you pass data by value, a method with a
+pointer receiver is called on a copy, so any changes that it makes are lost.
+
+If a field is an interface, `DV8` calls the `Validate` method of the value that it holds, but does not check the `dv8`
+tags of that value. The only directives that apply to the field itself are `notzero` and `notnil`, which both require
+the interface to be non-`nil`.
 
 ## Error attribution
 
 Validation errors are created with the [`microbus-io/errors`](https://github.com/microbus-io/errors) package and
-carry an HTTP status code alongside a stack trace. A violation of the data (a failed directive, a custom
-`Validate` rejection) is stamped `400 Bad Request`; a malformed directive (a bug in the tags, not the input) is
-`500 Internal Server Error`. A custom `Validate` method may choose a different attribution by returning an error
-carrying any non-500 status code (e.g. `errors.New("forbidden", http.StatusForbidden)`), which is respected.
-Callers that route errors to HTTP responses can therefore propagate them as-is; `errors.StatusCode(err)` reads
-the code back.
+carry an HTTP status code, which tells invalid data apart from a bug in the program:
+
+- `400 Bad Request` if the data is invalid, whether it fails a directive or is rejected by a custom `Validate` method
+- `500 Internal Server Error` if a directive is malformed, or if a directive has to modify data that was not passed by
+  reference
+
+To choose a different status code, return an error that carries it from your custom `Validate` method, such as
+`errors.New("forbidden", http.StatusForbidden)`. A status code of 500 is replaced with 400, unless `DV8` itself set it.
+
+If you map errors to HTTP responses, you can therefore return validation errors as they are. To read the status code of
+an error, use `errors.StatusCode(err)`.
 
 ## Strict directives and `Compile`
 
-Directives are compiled and strictly checked once per type, on first use. A typo (`requird`), a directive that
-doesn't apply to the field's type (`trim` on an `int`), a malformed operator or value (`len*=2`, `val>abc`), an
-uncompilable regular expression, or an `on` naming a nonexistent field all fail validation with an error wrapping
-`dv8.ErrDirective`. Match it with `errors.Is` to tell a bug in the tags (the programmer's fault) apart from
-invalid data (the caller's fault):
+`DV8` checks the directives of a type once, the first time that it validates the type. Validation fails with an error
+that wraps `dv8.ErrDirective` if a directive is any of the following:
+
+- Misspelled, such as `requird`
+- Not applicable to the type of the field, such as `trim` on an `int`
+- Malformed in its operator or value, such as `len*=2` or `val>abc`
+- A `default` that is out of range for the type of the field, such as `default=300` on an `int8`
+- A `regexp` whose regular expression does not compile
+- An `on` that names a field that does not exist
+
+To tell a bug in the tags apart from invalid data, match the error with `errors.Is`:
 
 ```go
 err := dv8.Validate(ctx, &in)
@@ -241,8 +311,8 @@ if errors.Is(err, dv8.ErrDirective) {
 }
 ```
 
-To surface broken directives before any data arrives, compile types eagerly at startup. `Compile` accepts
-specimen values or `reflect.Type`s, recurses into nested types, and caches the result:
+To find broken directives before any data arrives, call `Compile` when your program starts. `Compile` accepts
+sample values or `reflect.Type`s, and also checks the types nested in them:
 
 ```go
 err := dv8.Compile(CreateIn{}, UpdateIn{}, DeleteIn{})
@@ -253,7 +323,7 @@ if err != nil {
 
 ## `DV8`, so your data doesn't!
 
-The name `DV8` is a word play on both `D`ata `V`alid`ate` and `deviate`.
+The name `DV8` is a play on both `D`ata `V`alid`ate` and `deviate`.
 
 ## Legal
 

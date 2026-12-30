@@ -28,8 +28,22 @@ func errInvalid(pattern string, args ...any) error {
 	return errors.New(pattern, append(args, http.StatusBadRequest)...)
 }
 
-// Validate takes in a reference to a data struct (pointer, map of, slice of)
-// and validates each of its fields against their dv8 field tags.
+const (
+	errByReference = programError("data must be passed by reference")
+	errUnexported  = programError("directive cannot access or modify an unexported field")
+)
+
+// errNotSettable creates the error of a value that has to be modified but cannot be.
+// It is a bug in the program rather than in the data, so it keeps the default 500 status code.
+func errNotSettable(refVal reflect.Value) error {
+	if !refVal.CanInterface() {
+		return errors.Trace(errUnexported)
+	}
+	return errors.Trace(errByReference)
+}
+
+// Validate takes in a data struct, or a slice or map of them, and validates each of its fields
+// against their dv8 field tags.
 // It recurses into nested structs.
 // A nil ctx is tolerated and replaced with context.Background.
 func Validate(ctx context.Context, data any) error {
@@ -43,7 +57,7 @@ func Validate(ctx context.Context, data any) error {
 	if p == nil {
 		return nil
 	}
-	return p.execute(ctx, reflect.ValueOf(data))
+	return p.execute(&run{ctx: ctx}, reflect.ValueOf(data))
 }
 
 // Validator implements a single method that returns an error if a struct is invalid.

@@ -35,48 +35,53 @@ func ParseTag(tag string) []Directive {
 		if d == "" {
 			continue
 		}
-		dir := Directive{}
-		for {
-			if rest, ok := strings.CutPrefix(d, "each "); ok {
-				dir.Prefixes = append(dir.Prefixes, "each")
-				d = rest
-				continue
-			}
-			if rest, ok := strings.CutPrefix(d, "key "); ok {
-				dir.Prefixes = append(dir.Prefixes, "key")
-				d = rest
-				continue
-			}
-			break
-		}
-		switch {
-		case d == "notzero" || d == "notnil" || d == "trim" || d == "tolower" || d == "toupper" || d == "delegate" || d == "-":
-			dir.Name = d
-		case strings.HasPrefix(d, "default="):
-			dir.Name = "default"
-			dir.Value = d[len("default="):]
-		case strings.HasPrefix(d, "oneof "):
-			dir.Name = "oneof"
-			dir.Value = d[len("oneof "):]
-		case strings.HasPrefix(d, "regexp "):
-			dir.Name = "regexp"
-			dir.Value = d[len("regexp "):]
-		case strings.HasPrefix(d, "on "):
-			dir.Name = "on"
-			dir.Value = d[len("on "):]
-		case strings.HasPrefix(d, "len") || strings.HasPrefix(d, "val"):
-			operator, value, err := splitOpValue(d, 3)
-			if err != nil {
-				dir.Name = d
-			} else {
-				dir.Name = d[:3]
-				dir.Operator = operator
-				dir.Value = value
-			}
-		default:
-			dir.Name = d
-		}
-		parsed = append(parsed, dir)
+		parsed = append(parsed, parseDirective(d))
 	}
 	return parsed
+}
+
+// parseDirective parses a single directive, without checking its validity.
+func parseDirective(d string) Directive {
+	dir := Directive{}
+	for {
+		if rest, ok := strings.CutPrefix(d, "each "); ok {
+			dir.Prefixes = append(dir.Prefixes, "each")
+			d = rest
+			continue
+		}
+		if rest, ok := strings.CutPrefix(d, "key "); ok {
+			dir.Prefixes = append(dir.Prefixes, "key")
+			d = rest
+			continue
+		}
+		break
+	}
+	switch {
+	case d == "notzero" || d == "notnil" || d == "trim" || d == "tolower" || d == "toupper" || d == "delegate" || d == "-":
+		dir.Name = d
+	case strings.HasPrefix(d, "default="):
+		dir.Name = "default"
+		dir.Value = d[len("default="):]
+	case strings.HasPrefix(d, "oneof "):
+		dir.Name = "oneof"
+		dir.Value = d[len("oneof "):]
+	case strings.HasPrefix(d, "regexp "):
+		dir.Name = "regexp"
+		dir.Value = d[len("regexp "):]
+	case strings.HasPrefix(d, "on "):
+		dir.Name = "on"
+		dir.Value = d[len("on "):]
+	case strings.HasPrefix(d, "len") || strings.HasPrefix(d, "val"):
+		operator, value, err := splitOpValue(d, 3)
+		if err != nil {
+			dir.Name = d
+		} else {
+			dir.Name = d[:3]
+			dir.Operator = operator
+			dir.Value = value
+		}
+	default:
+		dir.Name = d
+	}
+	return dir
 }

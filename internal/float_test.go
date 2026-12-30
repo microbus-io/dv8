@@ -16,6 +16,8 @@ limitations under the License.
 package internal
 
 import (
+	"errors"
+	"math"
 	"testing"
 
 	"github.com/microbus-io/testarossa"
@@ -166,5 +168,86 @@ func TestFloat_Types(t *testing.T) {
 	x.F32 = 3.5
 	x.F64 = 3.5
 	err = Validate(nil, &x)
+	assert.NoError(err)
+}
+
+func TestFloat_NaN(t *testing.T) {
+	assert := testarossa.For(t)
+	nan := math.NaN()
+
+	// Constraints that NaN doesn't satisfy
+	assert.Contains(Validate(nil, &struct {
+		F float64 `dv8:"val>=0"`
+	}{nan}), "greater than or equal")
+	assert.Contains(Validate(nil, &struct {
+		F float64 `dv8:"val>0"`
+	}{nan}), "greater than")
+	assert.Contains(Validate(nil, &struct {
+		F float64 `dv8:"val<=1"`
+	}{nan}), "less than or equal")
+	assert.Contains(Validate(nil, &struct {
+		F float64 `dv8:"val<1"`
+	}{nan}), "less than")
+	assert.Contains(Validate(nil, &struct {
+		F float64 `dv8:"val==1"`
+	}{nan}), "must equal")
+	assert.Error(Validate(nil, &struct {
+		F float32 `dv8:"val>=0,val<=1048576"`
+	}{float32(nan)}))
+	assert.Error(Validate(nil, &struct {
+		F *float64 `dv8:"val>=0"`
+	}{&nan}))
+	assert.Error(Validate(nil, &struct {
+		F []float64 `dv8:"each val>=0"`
+	}{[]float64{1, nan}}))
+
+	// NaN is a non-zero value that is not equal to any other
+	x := struct {
+		A float64
+		B float64 `dv8:"notzero"`
+		C float64 `dv8:"val!=1"`
+		D float64 `dv8:"default=1"`
+	}{nan, nan, nan, nan}
+	assert.NoError(Validate(nil, &x))
+	assert.True(math.IsNaN(x.D))
+}
+
+func TestFloat_Infinity(t *testing.T) {
+	assert := testarossa.For(t)
+
+	type number struct {
+		F float64 `dv8:"val>=-Inf"`
+	}
+	type finite struct {
+		F float64 `dv8:"val>-Inf,val<Inf"`
+	}
+	for _, f := range []float64{0, -1.5, math.MaxFloat64, -math.MaxFloat64} {
+		assert.NoError(Validate(nil, &number{f}))
+		assert.NoError(Validate(nil, &finite{f}))
+	}
+	for _, f := range []float64{math.Inf(1), math.Inf(-1)} {
+		assert.NoError(Validate(nil, &number{f}))
+		assert.Error(Validate(nil, &finite{f}))
+	}
+	assert.Error(Validate(nil, &number{math.NaN()}))
+	assert.Error(Validate(nil, &finite{math.NaN()}))
+}
+
+func TestFloat_NaNDirective(t *testing.T) {
+	assert := testarossa.For(t)
+
+	err := Validate(nil, &struct {
+		F float64 `dv8:"val!=NaN"`
+	}{})
+	assert.True(errors.Is(err, ErrDirective))
+	err = Validate(nil, &struct {
+		F *float32 `dv8:"val>=nan"`
+	}{})
+	assert.True(errors.Is(err, ErrDirective))
+
+	// Not a number only in the context of a float
+	err = Validate(nil, &struct {
+		S string `dv8:"val!=NaN"`
+	}{})
 	assert.NoError(err)
 }

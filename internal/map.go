@@ -16,129 +16,95 @@ limitations under the License.
 package internal
 
 import (
-	"context"
 	"reflect"
-	"strconv"
 	"strings"
 
 	"github.com/microbus-io/errors"
 )
 
 // compileMap compiles the validation of a map against the tags.
-// Unprefixed directives apply to the map itself; "each" directives distribute to its values
-// and "key" directives to its keys. A mutated key is reinserted under its new value;
-// two keys folding into one is an error.
-func compileMap(refType reflect.Type, tags []string, memo map[planKey]*plan) []step {
-	var eachTags []string
-	var keyTags []string
-	// Map-level checks run in tag order
-	var checks []func(refVal reflect.Value) error
+// Unprefixed directives apply to the map itself; "each" directives distribute to its values and "key" directives
+// to its keys, which are read-only.
+func (pr planner) compileMap(p *plan, refType reflect.Type, tags []string) error {
 	for _, t := range tags {
-		if strings.HasPrefix(t, "each ") {
-			eachTags = append(eachTags, t[len("each "):])
+		if strings.HasPrefix(t, "each ") || strings.HasPrefix(t, "key ") {
 			continue
-		}
-		if strings.HasPrefix(t, "key ") {
-			keyTags = append(keyTags, t[len("key "):])
-			continue
-		}
-		if t == "notzero" || t == "notnil" {
-			checks = append(checks, func(refVal reflect.Value) error {
-				if refVal.IsNil() {
-					return errInvalid("value is required")
-				}
-				return nil
-			})
-		}
-		if strings.HasPrefix(t, "len") && len(t) > 4 {
-			operator, value, err := splitOpValue(t, 3)
-			if err != nil {
-				continue
-			}
-			l, err := strconv.Atoi(value)
-			if err != nil {
-				continue
-			}
-			checks = append(checks, compileLenCheck(operator, l))
-		}
-	}
-	keyType := refType.Key()
-	elemType := refType.Elem()
-	var keyPlan *plan
-	if len(keyTags) > 0 {
-		keyPlan = buildPlan(keyType, keyTags, memo)
-		if keyPlan.isEmpty() {
-			keyPlan = nil
-		}
-	}
-	valPlan := buildPlan(elemType, eachTags, memo)
-	if valPlan.isEmpty() {
-		valPlan = nil
-	}
-	if len(checks) == 0 && keyPlan == nil && valPlan == nil {
-		return nil
-	}
-	return []step{func(ctx context.Context, refVal reflect.Value) error {
-		for _, check := range checks {
-			err := check(refVal)
+		} else if t == "notzero" || t == "notnil" {
+			p.steps = append(p.steps, requireNonZero)
+		} else if strings.HasPrefix(t, "len") {
+			check, err := compileLenCheck(t)
 			if err != nil {
 				return err
 			}
+			p.steps = append(p.steps, check)
+		} else {
+			return errInapplicable(t, refType)
 		}
-		if keyPlan == nil && valPlan == nil {
-			return nil
-		}
-		// Nested elements
-		var renamedKeys [][2]reflect.Value // old, new
+	}
+	keyTags, err := nestedDirectives(tags, "key ")
+	if err != nil {
+		return err
+	}
+	keyPlan, err := pr.plan(refType.Key(), keyTags, true)
+	if err != nil {
+		return err
+	}
+	eachTags, err := nestedDirectives(tags, "each ")
+	if err != nil {
+		return err
+	}
+	valPlan, err := pr.plan(refType.Elem(), eachTags, false)
+	if err != nil {
+		return err
+	}
+	if keyPlan.isEmpty() && valPlan.isEmpty() {
+		return nil
+	}
+	p.steps = append(p.steps, func(r *run, refVal reflect.Value) error {
+		// A map that is nested in another can be written to even though it is not addressable
+		canWrite := refVal.CanSet() || (r.inMap && refVal.CanInterface())
+		defer func(inMap bool) { r.inMap = inMap }(r.inMap)
+		r.inMap = canWrite
 		iter := refVal.MapRange()
 		for iter.Next() {
-			if keyPlan != nil {
-				key := iter.Key()
-				if refVal.CanSet() {
-					// Create an addressable copy of the key
-					key = reflect.New(keyType).Elem()
-					key.Set(iter.Key())
-				}
-				err := keyPlan.execute(ctx, key)
-				if err != nil {
-					return errors.New("[%v] key: %w", iter.Key(), err)
-				}
-				if refVal.CanSet() && !key.Equal(iter.Key()) {
-					renamedKeys = append(renamedKeys, [2]reflect.Value{iter.Key(), key})
-				}
+			key := iter.Key()
+			err := keyPlan.execute(r, key)
+			if err != nil {
+				return errors.New("[%v] key: %w", key, err)
 			}
-			if valPlan != nil {
-				val := iter.Value()
-				if refVal.CanSet() {
-					// Create an addressable copy of the value item
-					val = reflect.New(elemType).Elem()
-					val.Set(iter.Value())
-				}
-				err := valPlan.execute(ctx, val)
-				if err != nil {
-					return errors.New("[%v]: %w", iter.Key(), err)
-				}
-				if refVal.CanSet() {
-					refVal.SetMapIndex(iter.Key(), val)
-				}
+			if valPlan.isEmpty() {
+				continue
 			}
-		}
-		// Reinsert values under keys mutated by "key" directives
-		for _, r := range renamedKeys {
-			val := refVal.MapIndex(r[0])
-			refVal.SetMapIndex(r[0], reflect.Value{})
-			if refVal.MapIndex(r[1]).IsValid() {
-				return errInvalid("[%v] key: [%v] already exists", r[0], r[1])
+			val := iter.Value()
+			// Map values are not addressable so a value that may change is copied and written back
+			writeBack := canWrite && valPlan.mayChange(val)
+			if writeBack {
+				if !key.Equal(key) {
+					// A key containing NaN doesn't equal itself, so writing to it adds an entry
+					return errInvalid("[%v]: the value of a key containing NaN cannot be modified", key)
+				}
+				val = addressableCopy(val)
 			}
-			refVal.SetMapIndex(r[1], val)
+			err = valPlan.execute(r, val)
+			if err != nil {
+				return errors.New("[%v]: %w", key, err)
+			}
+			if writeBack {
+				refVal.SetMapIndex(key, val)
+			}
 		}
 		return nil
-	}}
+	})
+	return nil
 }
 
 // compileLenCheck compiles a length constraint on a map, array, or slice.
-func compileLenCheck(operator string, l int) func(refVal reflect.Value) error {
-	return func(refVal reflect.Value) error {
+func compileLenCheck(d string) (step, error) {
+	operator, l, err := lenConstraint(d)
+	if err != nil {
+		return nil, err
+	}
+	return func(_ *run, refVal reflect.Value) error {
 		length := refVal.Len()
 		switch {
 		case operator == "<=" && length > l:
@@ -155,5 +121,5 @@ func compileLenCheck(operator string, l int) func(refVal reflect.Value) error {
 			return errInvalid("length must equal %d", l)
 		}
 		return nil
-	}
+	}, nil
 }

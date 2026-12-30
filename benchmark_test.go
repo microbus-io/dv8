@@ -17,6 +17,7 @@ package dv8_test
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -107,6 +108,23 @@ func BenchmarkValidate_Flat(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		err = dv8.Validate(ctx, addr)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkValidate_Map(b *testing.B) {
+	ctx := context.Background()
+	data := struct {
+		M map[string]string `dv8:"key len>0,each len>0"`
+	}{map[string]string{}}
+	for i := range 1000 {
+		data.M[strconv.Itoa(i)] = "x"
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		err := dv8.Validate(ctx, &data)
 		if err != nil {
 			b.Fatal(err)
 		}

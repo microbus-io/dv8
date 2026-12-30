@@ -16,73 +16,58 @@ limitations under the License.
 package internal
 
 import (
-	"context"
+	"errors"
+	"math"
 	"reflect"
 	"strconv"
-	"strings"
-
-	"github.com/microbus-io/errors"
 )
 
 // compileFloat compiles the validation of a floating point number against the tags.
-func compileFloat(tags []string) []step {
-	required := false
-	hasDefault := false
-	var def float64
-	for _, t := range tags {
-		if t == "notzero" {
-			required = true
-		} else if !hasDefault && strings.HasPrefix(t, "default=") {
-			v, err := strconv.ParseFloat(t[len("default="):], 64)
-			if err != nil {
-				continue
-			}
-			def = v
-			hasDefault = true
+func compileFloat(p *plan, refType reflect.Type, tags []string) error {
+	parse := func(value string) (float64, error) {
+		return strconv.ParseFloat(value, refType.Bits())
+	}
+	parseBound := func(value string) (float64, error) {
+		v, err := strconv.ParseFloat(value, 64)
+		if err != nil {
+			return 0, err
 		}
-	}
-	type valCheck struct {
-		operator string
-		v        float64
-	}
-	var checks []valCheck
-	for _, t := range tags {
-		if strings.HasPrefix(t, "val") && len(t) > 4 {
-			operator, value, err := splitOpValue(t, 3)
-			if err != nil {
-				continue
-			}
-			v, err := strconv.ParseFloat(value, 64)
-			if err != nil {
-				continue
-			}
-			checks = append(checks, valCheck{operator, v})
+		if math.IsNaN(v) {
+			return 0, errors.New("cannot compare to NaN")
 		}
+		rounded, err := strconv.ParseFloat(value, refType.Bits())
+		if err != nil {
+			return v, nil // Out of range of a float32
+		}
+		// Compare in the precision of the field because float32(0.1) != float64(0.1)
+		return rounded, nil
 	}
-	if !required && !hasDefault && len(checks) == 0 {
-		return nil
+	s, err := compileScalar(p, refType, tags, parse, parseBound)
+	if err != nil || s.isEmpty() {
+		return err
 	}
-	return []step{func(_ context.Context, refVal reflect.Value) error {
+	p.steps = append(p.steps, func(_ *run, refVal reflect.Value) error {
 		f := refVal.Float()
-		if f == 0 && hasDefault && def != 0 {
+		if f == 0 && s.hasDefault && s.def != 0 {
 			if !refVal.CanSet() {
-				return errors.New("data must be passed by reference")
+				return errNotSettable(refVal)
 			}
-			refVal.SetFloat(def)
-			f = def
+			refVal.SetFloat(s.def)
+			f = s.def
 		}
-		if f == 0 && required {
+		if f == 0 && s.required {
 			return errInvalid("non-zero value is required")
 		}
-		for _, c := range checks {
+		// Orderings are negated rather than inverted so that NaN fails them
+		for _, c := range s.checks {
 			switch {
-			case c.operator == "<=" && f > c.v:
+			case c.operator == "<=" && !(f <= c.v):
 				return errInvalid("must be less than or equal to %f", c.v)
-			case c.operator == "<" && f >= c.v:
+			case c.operator == "<" && !(f < c.v):
 				return errInvalid("must be less than %f", c.v)
-			case c.operator == ">=" && f < c.v:
+			case c.operator == ">=" && !(f >= c.v):
 				return errInvalid("must be greater than or equal to %f", c.v)
-			case c.operator == ">" && f <= c.v:
+			case c.operator == ">" && !(f > c.v):
 				return errInvalid("must be greater than %f", c.v)
 			case c.operator == "!=" && f == c.v:
 				return errInvalid("must not equal %f", c.v)
@@ -91,5 +76,6 @@ func compileFloat(tags []string) []step {
 			}
 		}
 		return nil
-	}}
+	})
+	return nil
 }

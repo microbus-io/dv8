@@ -84,7 +84,7 @@ func TestPointer_Default(t *testing.T) {
 	assert.Equal(uint(1), *x.U)
 	assert.Equal(1.5, *x.F)
 	assert.Equal(true, *x.B)
-	assert.Equal("ca", *x.S) // Same tag order semantics as a plain string
+	assert.Equal("CA", *x.S) // Case folding applies to the default, as in a plain string
 	assert.Equal(time.Second, *x.D)
 	assert.Equal(2024, x.T.Year())
 	assert.Equal(0, *x.Z)

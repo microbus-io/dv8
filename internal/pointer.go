@@ -16,77 +16,106 @@ limitations under the License.
 package internal
 
 import (
-	"context"
 	"reflect"
+	"slices"
 	"strings"
-
-	"github.com/microbus-io/errors"
 )
 
 // compilePointer compiles the validation of a pointer against the tags.
-// The tags pass through to the pointed-to value, except that a default set on a pointer to a scalar
-// replaces only nil: a non-nil pointer is an explicit value, even if that value is zero.
-func compilePointer(refType reflect.Type, tags []string, memo map[planKey]*plan) []step {
+// The tags pass through to the pointed-to value, with two exceptions. A default set on a pointer to a scalar
+// replaces only nil: a non-nil pointer is an explicit value, even if that value is zero. And notnil passes only to
+// a struct that routes it to a field that can be nil.
+func (pr planner) compilePointer(p *plan, refType reflect.Type, tags []string) error {
+	if pointedTo(refType).Kind() == reflect.Pointer {
+		// The pointer only ever points to itself so there is no other type to check the directives
+		for _, t := range tags {
+			if t != "notzero" && t != "notnil" {
+				return errInapplicable(t, refType)
+			}
+		}
+	}
 	required := tagsContain(tags, "notzero") || tagsContain(tags, "notnil")
 	elemType := refType.Elem()
-	sub := buildPlan(elemType, tags, memo)
+	if !routesNotNil(elemType, tags) {
+		tags = withoutTags(tags, func(t string) bool { return t == "notnil" })
+	}
+	// The pointed-to value can be changed even if the pointer is read-only
+	sub, err := pr.plan(elemType, tags, false)
+	if err != nil {
+		return err
+	}
 	var fill *plan // Runs on a newly allocated zero value in place of nil
-	if hasDefault(tags) && isPointerToScalar(refType) {
+	if i := slices.IndexFunc(tags, isDefault); i >= 0 && isPointerToScalar(refType) {
+		err := p.willChange(tags[i])
+		if err != nil {
+			return err
+		}
 		fill = sub
 		if elemType.Kind() != reflect.Pointer {
-			sub = buildPlan(elemType, withoutDefault(tags), memo)
+			sub, err = pr.plan(elemType, withoutTags(tags, isDefault), false)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	if !required && fill == nil && sub.isEmpty() {
 		return nil
 	}
-	return []step{func(ctx context.Context, refVal reflect.Value) error {
+	p.steps = append(p.steps, func(r *run, refVal reflect.Value) error {
 		if !refVal.IsNil() {
-			return sub.execute(ctx, refVal.Elem())
+			return sub.execute(r, refVal.Elem())
 		}
 		if fill != nil {
 			if !refVal.CanSet() {
-				return errors.New("data must be passed by reference")
+				return errNotSettable(refVal)
 			}
 			refVal.Set(reflect.New(elemType))
-			return fill.execute(ctx, refVal.Elem())
+			return fill.execute(r, refVal.Elem())
 		}
 		if required {
 			return errInvalid("value is required")
 		}
 		return nil
-	}}
+	})
+	return nil
 }
 
-// isPointerToScalar indicates if the type is a pointer, at any depth, to a type that can take a default value.
-func isPointerToScalar(refType reflect.Type) bool {
-	for refType.Kind() == reflect.Pointer {
-		refType = refType.Elem()
+// routesNotNil indicates if the type is a struct, or a pointer to one, that routes the directives set on it to a field
+// that can be nil.
+func routesNotNil(refType reflect.Type, tags []string) bool {
+	if !isRouter(refType, tags) {
+		return false
 	}
-	switch typeCategory(refType) {
-	case "string", "int", "uint", "float", "bool", "duration", "time":
+	refType = pointedTo(refType)
+	destination, err := routeOf(refType, tags)
+	if err != nil {
+		return false
+	}
+	switch refType.Field(destination).Type.Kind() {
+	case reflect.Pointer, reflect.Slice, reflect.Map, reflect.Interface:
 		return true
 	}
 	return false
 }
 
-// hasDefault indicates if the tags include a default directive.
-func hasDefault(tags []string) bool {
-	for _, t := range tags {
-		if strings.HasPrefix(t, "default=") {
-			return true
-		}
+// isPointerToScalar indicates if the type is a pointer, at any depth, to a type that can take a default value.
+func isPointerToScalar(refType reflect.Type) bool {
+	refType = pointedTo(refType)
+	switch refType.Kind() {
+	case reflect.String, reflect.Bool, reflect.Float32, reflect.Float64,
+		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return true
 	}
-	return false
+	return refType == timeType
 }
 
-// withoutDefault returns the tags excluding any default directives.
-func withoutDefault(tags []string) []string {
-	var filtered []string
-	for _, t := range tags {
-		if !strings.HasPrefix(t, "default=") {
-			filtered = append(filtered, t)
-		}
-	}
-	return filtered
+// isDefault indicates if the tag is a default directive.
+func isDefault(tag string) bool {
+	return strings.HasPrefix(tag, "default=")
+}
+
+// withoutTags returns the tags excluding those that match.
+func withoutTags(tags []string, match func(tag string) bool) []string {
+	return slices.DeleteFunc(slices.Clone(tags), match)
 }
